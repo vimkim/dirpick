@@ -388,6 +388,12 @@ impl Workbench {
                     _ => {}
                 }
             }
+            KeyCode::Left if self.input_mode == InputMode::Normal && key.modifiers.is_empty() => {
+                session.command(Command::Parent)
+            }
+            KeyCode::Right if self.input_mode == InputMode::Normal && key.modifiers.is_empty() => {
+                session.command(Command::BrowseSelected)
+            }
             KeyCode::Tab | KeyCode::BackTab => {
                 let reverse =
                     key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT);
@@ -468,7 +474,7 @@ impl Workbench {
         if area.width < 70 || area.height < 18 {
             frame.render_widget(
                 Paragraph::new(if self.help {
-                    "Keyboard help · Esc close · Ctrl-C quit\nNORMAL: i Insert · / edit Query · Space shortcuts\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P/N or Up/Down select · Normal j/k also select · q / Ctrl-C quit\nNormal f/d/c or Space f/d/c: Files/Directories/Contents\nSpace r Regex · Space s Project/CWD · Space p Pane\nSpace h Hidden · Space i Ignored · Space ? Help\nTab / Shift-Tab fields · Ctrl-F Query · Ctrl-L Scope\nInsert: Ctrl-W word · Ctrl-U clear · Ctrl-K to end\nCtrl-A/E start/end · Ctrl-B left · Ctrl-H/D delete\nCtrl-arrows words · Ctrl-Delete delete word\nNormal H / Space u Parent · Space b Back\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y copy · PageUp/PageDown preview"
+                    "Keyboard help · Esc close · Ctrl-C quit\nNORMAL: i Insert · / edit Query · Space shortcuts\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P/N or Up/Down select · Normal j/k also select · q / Ctrl-C quit\nNormal f/d/c or Space f/d/c: Files/Directories/Contents\nSpace r Regex · Space s Project/CWD · Space p Pane\nSpace h Hidden · Space i Ignored · Space ? Help\nTab / Shift-Tab fields · Ctrl-F Query · Ctrl-L Scope\nInsert: Ctrl-W word · Ctrl-U clear · Ctrl-K to end\nCtrl-A/E start/end · Ctrl-B left · Ctrl-H/D delete\nCtrl-arrows words · Ctrl-Delete delete word\nNormal Left / H / Space u Parent · Right browse · Space b Back\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y copy · PageUp/PageDown preview"
                 } else if self.input_mode == InputMode::Insert {
                     "dirpick · Resize terminal to at least 70×18\nINSERT · Type normally · Esc Normal · Ctrl-C quit"
                 } else {
@@ -714,7 +720,7 @@ impl Workbench {
         {
             error
         } else if self.input_mode == InputMode::Normal {
-            "H Parent · Space b Back · Ctrl-Y Copy · Ctrl-G cd & exit"
+            "← Parent · → Browse · Space b Back · Ctrl-Y Copy · Ctrl-G cd & exit"
         } else {
             "Ctrl-P/N Select · Esc H Parent · Esc Space b Back"
         };
@@ -805,7 +811,7 @@ impl Workbench {
                 }
             }
             let help = format!(
-                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNORMAL: i edit focused field · / edit Query\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P / Ctrl-N or Up/Down: select · Normal j/k also select · q: quit\nSpace: shortcut guide in Normal\nNormal f / d / c: Files / Directories / Contents\nSpace f / d / c: same search modes\nNormal H / Space u: parent directory\nSpace b: restore previous scope and search\nSpace r: toggle content Regex\nSpace s: Project / immutable launch CWD\nSpace h / i: reveal Hidden / Ignored independently\nSpace p: Results/Preview below 100 columns\nSpace /: edit Query · Space ?: help · Space q: quit\nTab / Shift-Tab: Query, Include, Exclude, Scope\nCtrl-F / Ctrl-L: edit Query / Scope in Insert\nInsert: Ctrl-W previous whitespace-delimited word\nCtrl-U clear field · Ctrl-K delete to end\nCtrl-A / Ctrl-E start / end · Ctrl-B left\nCtrl-H / Ctrl-D delete before / after cursor\nCtrl-Left / Right: word movement\nCtrl-Delete: delete to next word\nLeft/Right/Home/End: edit field cursor\nPageUp/PageDown preview · Ctrl-Y: exact path via OSC 52\nInclude/Exclude: relative path regex, smart case\nEnter in Scope: apply path · Esc Space b: Back from Insert\nEnter browse/editor in either mode · Ctrl-G cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
+                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNORMAL: i edit focused field · / edit Query\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P / Ctrl-N or Up/Down: select · Normal j/k also select · q: quit\nSpace: shortcut guide in Normal\nNormal f / d / c: Files / Directories / Contents\nSpace f / d / c: same search modes\nNormal Left / H / Space u Parent · Right browse\nSpace b: restore previous scope and search\nSpace r: toggle content Regex\nSpace s: Project / immutable launch CWD\nSpace h / i: reveal Hidden / Ignored independently\nSpace p: Results/Preview below 100 columns\nSpace /: edit Query · Space ?: help · Space q: quit\nTab / Shift-Tab: Query, Include, Exclude, Scope\nCtrl-F / Ctrl-L: edit Query / Scope in Insert\nInsert: Ctrl-W previous whitespace-delimited word\nCtrl-U clear field · Ctrl-K delete to end\nCtrl-A / Ctrl-E start / end · Ctrl-B left\nCtrl-H / Ctrl-D delete before / after cursor\nCtrl-Left / Right: word movement\nCtrl-Delete: delete to next word\nInsert Left/Right/Home/End: edit field cursor\nPageUp/PageDown preview · Ctrl-Y: exact path via OSC 52\nInclude/Exclude: relative path regex, smart case\nEnter in Scope: apply path · Esc Space b: Back from Insert\nEnter browse/editor in either mode · Ctrl-G cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
                 feedback.join("\n")
             );
             let mut lines = Vec::new();
@@ -1284,6 +1290,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn modified_normal_arrows_do_not_browse_and_insert_arrows_edit() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("child")).unwrap();
+        std::fs::write(root.path().join("child/file"), "content").unwrap();
+        let mut session = SearchSession::open(root.path()).unwrap();
+        settled(&mut session);
+        let mut ui = Workbench::new(&session);
+        ui.input_mode = InputMode::Normal;
+        for modifiers in [
+            KeyModifiers::CONTROL,
+            KeyModifiers::SHIFT,
+            KeyModifiers::ALT,
+        ] {
+            for code in [KeyCode::Left, KeyCode::Right] {
+                ui.key(&mut session, KeyEvent::new(code, modifiers));
+                assert!(!session.state().scope_loading);
+                assert_eq!(session.state().settings.scope, root.path());
+            }
+        }
+        ui.input_mode = InputMode::Insert;
+        ui.query.set("abc".into());
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Left, KeyModifiers::NONE),
+        );
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('X'), KeyModifiers::NONE),
+        );
+        assert_eq!(ui.query.text(), "abXc");
+        assert_eq!(session.state().settings.scope, root.path());
     }
 
     #[test]

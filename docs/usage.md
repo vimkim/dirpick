@@ -23,9 +23,12 @@ In Normal mode (press `Esc`), `f` selects Files and `d` selects Directories.
 `Space f` and `Space d` also work. Both use the same fuzzy path queries, filters,
 Hidden, and Ignored settings. Directory previews list immediate children using
 the active search scope's relative-path filters and visibility rules. Enter on
-a directory browses into it and clears only Query. `H` or `Space u` in Normal
+a directory browses into it and clears only Query. Left, `H`, or `Space u` in Normal
 browses to the parent of the current search scope, clearing only Query and keeping
 the search mode, filters, and toggles. At filesystem root, it shows “Already at root.”
+In Normal, Right browses one directory toward the selected result. A selected
+`aaa/bbb/ccc.txt` becomes `bbb/ccc.txt` under scope `aaa` and stays selected.
+Query clears to reveal other eligible files. Right on a direct file does nothing.
 `Space b` in Normal restores the prior mode, scope, settings, selection, and
 preview position when available.
 
@@ -75,7 +78,8 @@ are independent. Changing fields with Tab keeps the current input mode.
 | Normal | q or Space q | Quit |
 | Normal | j / k | Select the next / previous result |
 | Normal | f / d / c or Space f / Space d / Space c | Select Files / Directories / Contents |
-| Normal | H or Space u | Browse to the parent directory and clear only Query |
+| Normal | Left, H, or Space u | Browse to the parent directory and clear only Query |
+| Normal | Right | Browse one directory toward the selected result and clear Query |
 | Normal | Space b | Restore the previous scope, fields, toggles, selection, and preview position |
 | Normal | Space r | Toggle content Regex and retain it when changing search modes |
 | Normal | Space s | Switch Project / launch CWD, retaining the query |

@@ -65,6 +65,20 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.wait("Results · 3")
             picker.send(b"\x1b", " NORMAL ")
 
+            before = copied_path()
+            picker.send(b"\x1b[C", "[Custom]")
+            picker.wait("Query item", absent=True)
+            picker.wait("item.rs")
+            assert copied_path() == before
+            picker.send(b"\x1b[C")
+            assert copied_path() == before
+            picker.send(b"\x1b[D", "[Project]")
+            picker.wait("item-a/item.rs")
+            picker.send(" b", "[Custom]")
+            assert copied_path() == before
+            picker.send(" b", "Query item")
+            assert copied_path() == before
+
             # H uses the active scope, independently of the selected file.
             picker.send(b"\x0e")
             before = copied_path()

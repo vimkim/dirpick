@@ -155,6 +155,7 @@ pub enum Command {
     ToggleScope,
     ApplyScope(PathBuf),
     Parent,
+    BrowseSelected,
     Back,
     CopyPath,
 }
@@ -218,6 +219,7 @@ pub struct SearchSession {
     preview_id: u64,
     scope_worker: Worker<PathBuf>,
     scope_id: u64,
+    pending_scope_target: Option<SelectionTarget>,
     history: Vec<HistoryEntry>,
     restore: Option<SelectionTarget>,
     preview_rows: usize,
@@ -306,6 +308,7 @@ impl SearchSession {
                     .map_err(|error| error.to_string());
                 search::deliver(&scope_tx, SearchEvent::Scope { id, result }, &cancel, true);
             }),
+            pending_scope_target: None,
             history: Vec::new(),
             restore: None,
             preview_rows: 20,
@@ -415,16 +418,8 @@ impl SearchSession {
                     self.state.message = "Already at root".into();
                 }
             }
-            Command::ApplyScope(path) => {
-                let path = if path.is_absolute() {
-                    path
-                } else {
-                    self.state.settings.scope.join(path)
-                };
-                self.scope_id += 1;
-                self.state.scope_loading = true;
-                self.scope_worker.submit(self.scope_id, path);
-            }
+            Command::ApplyScope(path) => self.request_scope(path, None),
+            Command::BrowseSelected => self.browse_selected(),
             Command::Back => {
                 self.cancel_scope();
                 if let Some(previous) = self.history.pop() {
@@ -646,6 +641,7 @@ impl SearchSession {
             }
             SearchEvent::Scope { id, result } if id == self.scope_id => {
                 self.state.scope_loading = false;
+                let target = self.pending_scope_target.take();
                 match result {
                     Ok(scope) => {
                         let preset = if scope == self.state.project_root {
@@ -656,6 +652,7 @@ impl SearchSession {
                             ScopePreset::Custom
                         };
                         self.change_scope(scope, preset, true);
+                        self.restore = target;
                     }
                     Err(error) => self.state.message = format!("Cannot apply scope: {error}"),
                 }
@@ -684,7 +681,50 @@ impl SearchSession {
             _ => {}
         }
     }
+    fn request_scope(&mut self, path: PathBuf, target: Option<SelectionTarget>) {
+        let path = if path.is_absolute() {
+            path
+        } else {
+            self.state.settings.scope.join(path)
+        };
+        self.pending_scope_target = target;
+        self.scope_id += 1;
+        self.state.scope_loading = true;
+        self.scope_worker.submit(self.scope_id, path);
+    }
+    fn selection_target(&self) -> Option<SelectionTarget> {
+        self.state.selected().map(|row| SelectionTarget {
+            path: row.path.clone(),
+            line: row.line,
+            top: self.state.preview.top,
+            following_selection: self.preview_follows_selection,
+        })
+    }
+    fn browse_selected(&mut self) {
+        let Some(row) = self.state.selected() else {
+            return;
+        };
+        let Ok(relative) = row.path.strip_prefix(&self.state.settings.scope) else {
+            return;
+        };
+        let mut components = relative.components();
+        let Some(std::path::Component::Normal(first)) = components.next() else {
+            return;
+        };
+        let nested = components.next().is_some();
+        if !nested && self.state.settings.mode != SearchMode::Directories {
+            return;
+        }
+        let scope = self.state.settings.scope.join(first);
+        let target = if nested && self.state.settings.mode != SearchMode::Contents {
+            self.selection_target()
+        } else {
+            None
+        };
+        self.request_scope(scope, target);
+    }
     fn cancel_scope(&mut self) {
+        self.pending_scope_target = None;
         self.scope_id += 1;
         self.scope_worker.cancel(self.scope_id);
         self.state.scope_loading = false;
@@ -695,12 +735,7 @@ impl SearchSession {
         self.history.push(HistoryEntry {
             settings: self.state.settings.clone(),
             preset: self.state.preset,
-            target: self.state.selected().map(|row| SelectionTarget {
-                path: row.path.clone(),
-                line: row.line,
-                top: self.state.preview.top,
-                following_selection: self.preview_follows_selection,
-            }),
+            target: self.selection_target(),
         });
         self.state.settings.scope = scope;
         self.state.preset = preset;

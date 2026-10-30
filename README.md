@@ -60,8 +60,9 @@ its exact line requires Vim or Neovim.
 ### Browse without leaving the search
 
 Directories mode previews immediate children. Press `Enter` to browse inside,
-`H` in Normal mode to move to the parent, or `Space b` to restore the previous
-scope and search.
+then use Left or `H` in Normal mode to move to the parent. Right browses one
+directory toward the selected result. `Space b` restores the previous scope
+and search.
 
 ![Directories mode with src selected: directory results on the left and the Rust files and terminal subdirectory inside src on the right.](assets/readme/directories.png)
 
@@ -80,6 +81,7 @@ spaces. Press `Esc` for Normal mode, then `Space` to discover shortcuts.
 | `Tab` / `Shift-Tab` | Move between Query, Include, Exclude, and Scope |
 | `Ctrl-P` / `Ctrl-N` or `↑` / `↓` | Select a result in either input mode |
 | `j` / `k` in Normal | Select the next or previous result |
+| `←` / `→` in Normal | Browse to the parent or one directory toward the selected result |
 | `Enter` | Open a file or browse a directory |
 | `Space s` in Normal | Switch between Project root and launch CWD |
 | `Space ?` in Normal | Show keyboard help and full status details |

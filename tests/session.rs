@@ -394,3 +394,148 @@ fn exact_basename_ranking_preserves_spaces_in_a_multi_token_query() {
         ["read me", "read me notes", "readme"]
     );
 }
+
+#[test]
+fn browse_selected_descends_one_level_and_back_restores_search() {
+    let root = tempdir().unwrap();
+    fs::create_dir_all(root.path().join("aaa/bbb")).unwrap();
+    fs::write(root.path().join("aaa/bbb/ccc.txt"), "target\n").unwrap();
+    fs::write(root.path().join("aaa/sibling.txt"), "sibling\n").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    session.command(Command::SetQuery("ccc".into()));
+    settled(&mut session);
+    let selected = session.state().selected().unwrap().path.clone();
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("aaa"));
+    assert_eq!(session.state().settings.query, "");
+    assert_eq!(session.state().results.len(), 2);
+    assert_eq!(session.state().selected().unwrap().relative, "bbb/ccc.txt");
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("aaa/bbb"));
+    assert_eq!(session.state().selected().unwrap().path, selected);
+    let generation = session.state().generation;
+    session.command(Command::BrowseSelected);
+    assert_eq!(session.state().generation, generation);
+    assert!(!session.state().scope_loading);
+    session.command(Command::Back);
+    settled(&mut session);
+    session.command(Command::Back);
+    settled(&mut session);
+    assert_eq!(session.state().settings.query, "ccc");
+    assert_eq!(session.state().selected().unwrap().path, selected);
+    session.command(Command::SetQuery("no-such-result".into()));
+    settled(&mut session);
+    let generation = session.state().generation;
+    session.command(Command::BrowseSelected);
+    assert_eq!(session.state().generation, generation);
+    assert!(!session.state().scope_loading);
+}
+
+#[test]
+fn browse_target_survives_streaming_and_scope_requests_replace_it() {
+    use dirpick::session::{SearchEvent, SearchResult};
+    let root = tempdir().unwrap();
+    fs::create_dir_all(root.path().join("aaa/bbb")).unwrap();
+    fs::create_dir(root.path().join("other")).unwrap();
+    fs::write(root.path().join("aaa/bbb/target"), "target").unwrap();
+    fs::write(root.path().join("aaa/first"), "first").unwrap();
+    fs::write(root.path().join("other/file"), "file").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    session.command(Command::SetQuery("target".into()));
+    settled(&mut session);
+    session.command(Command::BrowseSelected);
+    session.apply_event(SearchEvent::Scope {
+        id: 1,
+        result: Ok(root.path().join("aaa")),
+    });
+    let generation = session.state().generation;
+    let row = |name: &str| SearchResult {
+        path: root.path().join("aaa").join(name),
+        relative: name.into(),
+        line: 1,
+        text: String::new(),
+        matches: Vec::new(),
+    };
+    let event = |rows: Vec<SearchResult>, done| SearchEvent::Results {
+        generation,
+        visited: 2,
+        matched: rows.len(),
+        rows,
+        errors: 0,
+        entry_limit: false,
+        done,
+    };
+    session.apply_event(event(vec![row("first")], false));
+    session.apply_event(event(vec![row("first"), row("bbb/target")], true));
+    assert_eq!(session.state().selected().unwrap().relative, "bbb/target");
+
+    session.command(Command::Back);
+    settled(&mut session);
+    session.command(Command::BrowseSelected);
+    session.command(Command::ApplyScope(root.path().join("other")));
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("other"));
+    assert_eq!(session.state().selected().unwrap().relative, "file");
+    assert!(!session.state().message.contains("unavailable"));
+}
+
+#[test]
+fn browse_selected_respects_directory_and_contents_modes() {
+    use dirpick::session::SearchMode;
+    let root = tempdir().unwrap();
+    fs::create_dir_all(root.path().join("aaa/bbb")).unwrap();
+    fs::write(root.path().join("aaa/bbb/target"), "needle\n").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    session.command(Command::SetMode(SearchMode::Directories));
+    session.command(Command::SetQuery("bbb".into()));
+    settled(&mut session);
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("aaa"));
+    assert_eq!(session.state().selected().unwrap().relative, "bbb");
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("aaa/bbb"));
+    session.command(Command::Back);
+    session.command(Command::Back);
+    settled(&mut session);
+    session.command(Command::SetMode(SearchMode::Contents));
+    session.command(Command::SetQuery("needle".into()));
+    settled(&mut session);
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("aaa"));
+    assert_eq!(session.state().settings.mode, SearchMode::Contents);
+    assert_eq!(session.state().settings.query, "");
+    assert!(session.state().results.is_empty());
+}
+
+#[test]
+fn failed_browse_does_not_restore_its_target_later() {
+    use dirpick::session::SearchEvent;
+    let root = tempdir().unwrap();
+    fs::create_dir(root.path().join("aaa")).unwrap();
+    fs::create_dir(root.path().join("other")).unwrap();
+    fs::write(root.path().join("aaa/target"), "target").unwrap();
+    fs::write(root.path().join("other/file"), "file").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    session.command(Command::SetQuery("target".into()));
+    settled(&mut session);
+    session.command(Command::BrowseSelected);
+    session.apply_event(SearchEvent::Scope {
+        id: 1,
+        result: Err("failed".into()),
+    });
+    assert!(session.state().message.contains("Cannot apply scope"));
+    session.command(Command::ApplyScope(root.path().join("other")));
+    session.apply_event(SearchEvent::Scope {
+        id: 1,
+        result: Ok(root.path().join("aaa")),
+    });
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path().join("other"));
+    assert_eq!(session.state().selected().unwrap().relative, "file");
+    assert!(!session.state().message.contains("unavailable"));
+}
