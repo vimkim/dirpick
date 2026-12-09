@@ -80,7 +80,7 @@ def capture(binary, root, output, font):
         render(picker, output / "files.png", font)
 
         picker.send(b"\x1b", " NAV ")
-        picker.send("c", "[c Contents]")
+        picker.send("c", "▸[F3] Contents")
         picker.send("\x15cancelled", "matching lines")
         picker.send(b"\x1b", " NAV ")
         picker.wait("Scanning", absent=True)
@@ -91,7 +91,7 @@ def capture(binary, root, output, font):
 
         picker.send("/\x15\x1b[B\x15", "> Path +")
         picker.send(b"\x1b", " NAV ")
-        picker.send("d", "[d Directories]")
+        picker.send("d", "▸[F2] Dirs")
         picker.wait("Scanning", absent=True)
         # Select src rather than relying on the order of other directories.
         picker.send("/src", "> src")

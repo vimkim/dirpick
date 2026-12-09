@@ -610,17 +610,16 @@ impl Workbench {
             Layout::horizontal([Constraint::Min(0), Constraint::Length(17)]).split(vertical[0]);
         let mut modes = vec![Span::styled(" dirpick │ ", self.theme.accent)];
         for (mode, label) in [
-            (SearchMode::Files, "f Files"),
-            (SearchMode::Directories, "d Directories"),
-            (SearchMode::Contents, "c Contents"),
+            (SearchMode::Files, "[F1] Files"),
+            (SearchMode::Directories, "[F2] Dirs"),
+            (SearchMode::Contents, "[F3] Contents"),
         ] {
             let style = self.theme.mode(mode);
             modes.push(if state.settings.mode == mode {
-                Span::styled(format!("[{label}]"), self.theme.badge(style))
+                Span::styled(format!("▸{label} "), self.theme.badge(style))
             } else {
                 Span::styled(format!(" {label} "), style)
             });
-            modes.push(Span::raw(" "));
         }
         modes.push(Span::styled("Tab", self.theme.dim));
         frame.render_widget(Paragraph::new(Line::from(modes)), header[0]);

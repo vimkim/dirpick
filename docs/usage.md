@@ -67,11 +67,12 @@ field. **Esc** returns to `NAV` (or closes help/popups) and never quits. Use **q
 `NAV` or **Ctrl-C** to quit.
 
 In `NAV`, press **Space** to open the shortcut guide, then a listed key to act.
-The header always shows Files, Directories, and Contents with their shortcut
-letters and `Tab` hint; the active search mode has a colored badge and brackets.
-Green marks Files, blue Directories, and peach Contents. Focused fields and borders
-highlight in the mode color, and enabled traversal toggles light up. An
-unrecognized key leaves the guide open.
+The header always shows `[F1] Files`, `[F2] Dirs`, `[F3] Contents`, and the `Tab`
+hint; the active search mode has a `▸` marker and colored reversed badge (while
+`f`/`d`/`c` remain available in `NAV` as shown in the bottom bar). Green marks
+Files, blue Directories, and peach Contents. Focused fields and borders highlight in
+the mode color, and enabled traversal toggles light up. An unrecognized key leaves
+the guide open.
 
 Within `EDIT` fields, **↓** / **↑** step vertically through Query, `Path +`, `Path -`,
 and back down into `NAV` (Results). **Tab** / **Shift-Tab** and **F1** / **F2** / **F3**

@@ -164,7 +164,7 @@ input()
             picker.wait("File   needle")
             picker.wait("Path + \\.rs$")
             picker.send(b" b", "[Project]")  # Back restores preset/search
-            picker.send(b"c", "[c Contents]")
+            picker.send(b"c", "▸[F3] Contents")
             picker.wait("Results · 2")
             picker.send(b"\x12", "Regex:on")  # Ctrl-R toggles Regex even while editing
             if columns < 100:
@@ -206,7 +206,7 @@ input()
             picker.send(b"\x06", "> Text  ")
             picker.send(b"\x1b", " NAV ")
             picker.send(b" h i", "Hidden:on  i Ignored:on")
-            picker.send(b"d", "[d Directories]")
+            picker.send(b"d", "▸[F2] Dirs")
             picker.send(b"+\x15", "> Path +")
             picker.wait("Children 1") if columns >= 100 or preview_pane else None
             children_page = f"Children {rows - 13}"
@@ -218,7 +218,7 @@ input()
             picker.send(b"fjunk", "0 files")
             picker.send(b"\x1b", " NAV ")
             picker.send(b" h r", "Hidden:off")
-            picker.send(b" b", "[d Directories]")
+            picker.send(b" b", "▸[F2] Dirs")
             picker.wait("Dir    needle")
             picker.wait("Hidden:on  i Ignored:on")
             picker.wait(children_page)

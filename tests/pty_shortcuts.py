@@ -17,9 +17,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
         picker = Picker(binary, root, columns, rows,
                         environment={"NO_COLOR": "1"} if columns == 80 else {})
         try:
-            picker.wait("[f Files]")
+            picker.wait("▸[F1] Files")
             header = picker.screen.text().splitlines()[0]
-            for label in ("f Files", "d Directories", "c Contents", "Space Shortcuts"):
+            for label in ("[F1] Files", "[F2] Dirs", "[F3] Contents", "Tab", "Space Shortcuts"):
                 assert label in header, header
             picker.wait(" NAV ")
             picker.wait("q Quit")
@@ -54,13 +54,13 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             picker.send("k")
             assert copied_path() == selected, "k did not restore the previous result"
             picker.wait("File   two words")
-            picker.send(" c", "[c Contents]")
+            picker.send(" c", "▸[F3] Contents")
             picker.wait("Text   two words")
             picker.send(b"\x1b", " NAV ")
             picker.send(" r", "Regex:on")
             picker.send(" r", "Regex:off")
-            picker.send(" d", "[d Directories]")
-            picker.send(" f", "[f Files]")
+            picker.send(" d", "▸[F2] Dirs")
+            picker.send(" f", "▸[F1] Files")
             picker.send(b"\x1b", " NAV ")
             picker.send("+two words", "Path + two words")
             picker.send(b"\x1b", " NAV ")

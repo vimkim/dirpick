@@ -61,10 +61,16 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
             picker.send("d", "payload sent")
             assert last_payload(picker) == sub
 
-            # Tab switches modes without leaving EDIT; Esc returns to NAV.
-            picker.send("\t", "[d Directories]")
+            # Tab and F1-F3 switch modes without leaving EDIT; Esc returns to NAV.
+            picker.send("\t", "▸[F2] Dirs")
             picker.wait(" EDIT ")
-            picker.send("\t", "[c Contents]")
+            picker.send("\t", "▸[F3] Contents")
+            picker.wait(" EDIT ")
+            picker.send(b"\x1bOP", "▸[F1] Files")
+            picker.wait(" EDIT ")
+            picker.send(b"\x1bOQ", "▸[F2] Dirs")
+            picker.wait(" EDIT ")
+            picker.send(b"\x1bOR", "▸[F3] Contents")
             picker.wait(" EDIT ")
             picker.send("\x15needle", "Text   needle")
             picker.wait("Results · 1")

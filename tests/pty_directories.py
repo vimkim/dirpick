@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-dirs-") as root:
         wait_for, send = picker.wait, picker.send
         try:
             wait_for("dirpick")
-            send(b" d", "[d Directories]")  # Space d
+            send(b" d", "▸[F2] Dirs")  # Space d
             if columns < 100:
                 send(b" p", "visible-child.txt")  # Space p preview
             wait_for("nested-child/")
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-dirs-") as root:
             wait_for("nested-child/")
             if not integration:
                 send(b"\x07", "--print-nu-wrapper")
-                wait_for("[d Directories]")
+                wait_for("▸[F2] Dirs")
             if cancel:
                 picker.send(b"\x03")
             else:

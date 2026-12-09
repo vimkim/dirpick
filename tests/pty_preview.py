@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-preview-") as root:
                 picker.wait(f"source-{number:03}")
         picker.send(b"\x1b[5~", "source-045")
         picker.wait("File   source.txt")
-        picker.send(b" d/\x15destination", "[d Directories]")
+        picker.send(b" d/\x15destination", "▸[F2] Dirs")
         picker.wait("child-001")
         for first in range(5, 50, 4):
             picker.send(b"\x1b[6~", f"child-{first:03}")

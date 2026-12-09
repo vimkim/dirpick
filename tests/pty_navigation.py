@@ -38,12 +38,12 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.send("/item", "File   item")
             picker.wait("Results · 3")
             picker.send(b"\x1b", " NAV ")
-            for key, label, field in [
-                ("d", "Directories", "Dir   "),
-                ("c", "Contents", "Text  "),
-                ("f", "Files", "File  "),
+            for key, badge, field in [
+                ("d", "▸[F2] Dirs", "Dir   "),
+                ("c", "▸[F3] Contents", "Text  "),
+                ("f", "▸[F1] Files", "File  "),
             ]:
-                picker.send(key, f"[{key} {label}]")
+                picker.send(key, badge)
                 picker.wait("Results · 3")
                 picker.send(b"\x1b", " NAV ")
                 for editing in (False, True):
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
 
             # These keys remain ordinary text in EDIT.
             picker.send("/ifdcH", "File   itemifdcH")
-            picker.wait("[f Files]")
+            picker.wait("▸[F1] Files")
             picker.send(b"\x15one two", "File   one two")
             # Former Alt word-editing shortcuts cannot change text or cursor.
             picker.send(b"\x1bb\x1bf\x1bd\x1b\x7f\x1b[1;3D\x1b[1;3A!")
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             assert copied_path() == before, "Back did not restore the selected file"
 
             # Yazi-style Left auto-selects exited dir, Right re-enters, Backspace/']' undo/redo.
-            picker.send("d", "[d Directories]")
+            picker.send("d", "▸[F2] Dirs")
             picker.send("/\x15", "Results · 3")
             picker.send(b"\x1b", " NAV ")
             picker.send(b"\x1b[D", "[Custom]")
@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.send("u", "[Custom]")
             picker.wait("> child")
             picker.send(" b", "[Project]")
-            picker.send("f", "[f Files]")
+            picker.send("f", "▸[F1] Files")
             picker.send(b"\x15item", "File   item")
             picker.send(b"\x1b", " NAV ")
             picker.send(b"\x03")
