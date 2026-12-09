@@ -35,9 +35,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
                 assert len(payloads) == count + 1
                 return os.fsdecode(base64.b64decode(payloads[-1]))
 
-            picker.send("item", "File   item")
+            picker.send("/item", "File   item")
             picker.wait("Results · 3")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
             for key, label, field in [
                 ("d", "Directories", "Dir   "),
                 ("c", "Contents", "Text  "),
@@ -45,29 +45,30 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             ]:
                 picker.send(key, f"[{key} {label}]")
                 picker.wait("Results · 3")
+                picker.send(b"\x1b", " NAV ")
                 for editing in (False, True):
                     if editing:
-                        picker.send("i", " INSERT ")
+                        picker.send("/", " EDIT ")
                     first = copied_path()
                     picker.send(b"\x0e")  # Ctrl-N
                     assert copied_path() != first, (key, editing, "Ctrl-N")
                     picker.send(b"\x10")  # Ctrl-P
                     assert copied_path() == first, (key, editing, "Ctrl-P")
                     picker.wait(f"{field} item")
-                    picker.wait(" INSERT " if editing else " NORMAL ")
-                picker.send(b"\x1b", " NORMAL ")
+                    picker.wait(" EDIT " if editing else " NAV ")
+                picker.send(b"\x1b", " NAV ")
 
-            # These keys remain ordinary text in Insert.
-            picker.send("ifdcH", "File   itemfdcH")
+            # These keys remain ordinary text in EDIT.
+            picker.send("/ifdcH", "File   itemifdcH")
             picker.wait("[f Files]")
             picker.send(b"\x15one two", "File   one two")
             # Former Alt word-editing shortcuts cannot change text or cursor.
             picker.send(b"\x1bb\x1bf\x1bd\x1b\x7f\x1b[1;3D\x1b[1;3A!")
             picker.wait("File   one two!")
-            picker.wait(" INSERT ")
+            picker.wait(" EDIT ")
             picker.send(b"\x15item", "File   item")
             picker.wait("Results · 3")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
 
             before = copied_path()
             picker.send(b"\x1b[C", "[Custom]")
@@ -89,20 +90,36 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.send("H", "[Custom]")
             picker.wait("File   item", absent=True)
             picker.wait("child/item-a/item.rs")
-            picker.wait(" NORMAL ")
+            picker.wait(" NAV ")
             picker.send(" b", "File   item")
             picker.wait("[Project]")
             picker.wait("Results · 3")
             assert copied_path() == before, "Back did not restore the selected file"
 
+            # Yazi-style Left auto-selects exited dir, Right re-enters, Backspace/']' undo/redo.
+            picker.send("d", "[d Directories]")
+            picker.send("/\x15", "Results · 3")
+            picker.send(b"\x1b", " NAV ")
+            picker.send(b"\x1b[D", "[Custom]")
+            picker.wait("> child")
+            picker.send(b"\x1b[C", "[Project]")
+            picker.wait("item-a")
+            picker.send(b"\x7f", "[Custom]")
+            picker.wait("> child")
+            picker.send("]", "[Project]")
+            picker.wait("item-a")
+
             # The same parent action is discoverable through the Space guide.
             picker.send(" ", "Space → Shortcuts")
             picker.wait("Parent directory")
             picker.wait("Previous scope & search")
+            picker.wait("Forward scope")
             picker.send("u", "[Custom]")
-            picker.wait("File   item", absent=True)
-            picker.send(" b", "File   item")
-            picker.wait("[Project]")
+            picker.wait("> child")
+            picker.send(" b", "[Project]")
+            picker.send("f", "[f Files]")
+            picker.send(b"\x15item", "File   item")
+            picker.send(b"\x1b", " NAV ")
             picker.send(b"\x03")
             assert picker.finish() == b"", "Terminal output leaked to stdout"
         finally:

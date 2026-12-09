@@ -23,8 +23,8 @@ with tempfile.TemporaryDirectory(prefix="dirpick-editing-") as root:
             else:
                 assert value == text.rstrip(), (value, text)
 
-        picker.wait(" INSERT ")
-        picker.send("needle extra", "File   needle extra")
+        picker.wait(" NAV ")
+        picker.send("/needle extra", "File   needle extra")
         picker.wait("No matching files")
         picker.send(b"\x17", "File   needle extra", absent=True)
         picker.wait("File   needle ")
@@ -77,26 +77,27 @@ with tempfile.TemporaryDirectory(prefix="dirpick-editing-") as root:
 
         # The same editing applies to filters and to the unapplied scope field.
         for label, keys, initial, expected, placeholder in [
-            ("Path +", b"\t", "rs extra", "rs ", r"path regex, e.g. \.rs$"),
-            ("Path -", b"\t", "skip extra", "skip ", "skip path, e.g. test"),
+            ("Path +", b"\x1b[B", "rs extra", "rs ", r"path regex, e.g. \.rs$"),
+            ("Path -", b"\x1b[B", "skip extra", "skip ", "skip path, e.g. test"),
             ("Scope", b"\x0c\x15", "unapplied extra", "unapplied ", "directory path"),
         ]:
             edit(keys + initial.encode(), initial, label)
             edit(b"\x17", expected, label)
             edit(b"\x01\x0b", "", label, placeholder=placeholder)
-        # Global Ctrl-F and Ctrl-L still focus fields and enter Insert.
+        # Global Ctrl-F and Ctrl-L still focus fields and enter EDIT.
         edit(b"\x06", "needle")
         picker.wait("Results · 1")
-        picker.send(b"\x1b", " NORMAL ")
-        edit(b"\x17\x01\x05\x02\x0b\x1b[1;5D\x1b[1;5C\x1b[3;5~", "needle")
+        picker.send(b"\x1b", " NAV ")
+        picker.send(b"\x17\x01\x05\x02\x0b\x1b[1;5D\x1b[1;5C\x1b[3;5~", "  File   needle")
+        picker.wait(" NAV ")
         edit(b"\x0c", "", "Scope", placeholder="directory path")
-        picker.wait(" INSERT ")
+        picker.wait(" EDIT ")
         edit(b"\x06", "needle")
 
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"\x1b", " NAV ")
         picker.send(" ?", "Keyboard help")
         picker.send(b"\x1b[6~", "Ctrl-W")
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"\x1b", " NAV ")
         picker.send(b"\x03")
         assert picker.finish() == b"", "Terminal output leaked to stdout"
     finally:

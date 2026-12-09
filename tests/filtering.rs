@@ -157,13 +157,20 @@ fn hidden_and_ignored_are_independent_even_for_whitelists_and_skip_metadata_and_
     let mut session = SearchSession::open(root.path()).unwrap();
     session.command(Command::SetInclude(r"\.txt$".into()));
     settled(&mut session);
-    assert_eq!(paths(&session), ["visible.txt"]);
+    assert_eq!(paths(&session), ["linked.txt", "visible.txt"]);
+    assert_eq!(session.state().errors, 0);
     session.command(Command::ToggleHidden);
     settled(&mut session);
     assert_eq!(
         paths(&session),
-        [".hidden-visible.txt", ".private/visible.txt", "visible.txt"]
+        [
+            ".hidden-visible.txt",
+            ".private/visible.txt",
+            "linked.txt",
+            "visible.txt",
+        ]
     );
+    assert_eq!(session.state().errors, 0);
     session.command(Command::ToggleIgnored);
     settled(&mut session);
     assert_eq!(
@@ -173,19 +180,19 @@ fn hidden_and_ignored_are_independent_even_for_whitelists_and_skip_metadata_and_
             ".hidden-visible.txt",
             ".private/visible.txt",
             "git-ignored.txt",
+            "linked.txt",
             "ordinary-ignored.txt",
             "rg-ignored.txt",
             "visible.txt",
         ]
     );
+    assert_eq!(session.state().errors, 0);
     session.command(Command::SetInclude(String::new()));
     settled(&mut session);
     assert!(
         !paths(&session)
             .iter()
-            .any(|path| path.split('/').any(|part| part == ".git")
-                || path.starts_with("cycle")
-                || *path == "linked.txt")
+            .any(|path| path.split('/').any(|part| part == ".git") || path.starts_with("cycle"))
     );
     assert!(!session.state().entry_limit);
     session.command(Command::SetInclude(r"\.txt$".into()));
@@ -195,17 +202,21 @@ fn hidden_and_ignored_are_independent_even_for_whitelists_and_skip_metadata_and_
         paths(&session),
         [
             "git-ignored.txt",
+            "linked.txt",
             "ordinary-ignored.txt",
             "rg-ignored.txt",
-            "visible.txt"
+            "visible.txt",
         ]
     );
     session.command(Command::SetExclude("ordinary|rg".into()));
     settled(&mut session);
-    assert_eq!(paths(&session), ["git-ignored.txt", "visible.txt"]);
+    assert_eq!(
+        paths(&session),
+        ["git-ignored.txt", "linked.txt", "visible.txt"]
+    );
     session.command(Command::ToggleIgnored);
     settled(&mut session);
-    assert_eq!(paths(&session), ["visible.txt"]);
+    assert_eq!(paths(&session), ["linked.txt", "visible.txt"]);
 }
 
 #[test]
@@ -451,19 +462,84 @@ fn explicit_hidden_and_symlink_scopes_resolve_but_git_metadata_remains_excluded(
     std::os::unix::fs::symlink(root.path(), root.path().join(".private/cycle")).unwrap();
     let mut session = SearchSession::open(root.path()).unwrap();
     settled(&mut session);
-    assert!(paths(&session).is_empty());
+    assert_eq!(paths(&session), ["chosen-link/visible.rs"]);
+    assert_eq!(session.state().errors, 0);
     session.command(Command::ApplyScope("chosen-link".into()));
     settled(&mut session);
     assert_eq!(session.state().settings.scope, root.path().join(".private"));
     assert_eq!(paths(&session), ["visible.rs"]);
+    assert_eq!(session.state().errors, 0);
     session.command(Command::ToggleHidden);
     session.command(Command::ToggleIgnored);
     settled(&mut session);
-    assert_eq!(paths(&session), [".nested/inside.rs", "visible.rs"]);
+    assert_eq!(
+        paths(&session),
+        [
+            ".nested/inside.rs",
+            "cycle/.private/.nested/inside.rs",
+            "cycle/.private/visible.rs",
+            "visible.rs",
+        ]
+    );
+    assert_eq!(session.state().errors, 0);
     session.command(Command::ApplyScope(".git".into()));
     settled(&mut session);
     assert!(
         paths(&session).is_empty(),
         "Git metadata must remain excluded for an explicit scope"
     );
+}
+
+#[test]
+fn symlinks_to_files_and_directories_are_found_without_recursing_into_loops() {
+    let root = tempdir().unwrap();
+    let external = tempdir().unwrap();
+    write(external.path(), "justfile", "default:\n    @echo ok\n");
+    write(
+        external.path(),
+        "just/helper.just",
+        "helper:\n    @echo hi\n",
+    );
+    write(root.path(), "real.txt", "plain\n");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(
+            external.path().join("justfile"),
+            root.path().join("justfile"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(external.path().join("just"), root.path().join(".just"))
+            .unwrap();
+        std::os::unix::fs::symlink(external.path().join("just"), root.path().join("linked-dir"))
+            .unwrap();
+        std::os::unix::fs::symlink(root.path(), root.path().join("cycle")).unwrap();
+        std::os::unix::fs::symlink(root.path().join("missing"), root.path().join("broken"))
+            .unwrap();
+    }
+    let mut session = SearchSession::open(root.path()).unwrap();
+    settled(&mut session);
+    assert_eq!(
+        paths(&session),
+        ["justfile", "linked-dir/helper.just", "real.txt"]
+    );
+    assert_eq!(session.state().errors, 0);
+
+    session.command(Command::ToggleHidden);
+    settled(&mut session);
+    assert_eq!(
+        paths(&session),
+        [
+            ".just/helper.just",
+            "justfile",
+            "linked-dir/helper.just",
+            "real.txt",
+        ]
+    );
+    assert_eq!(session.state().errors, 0);
+
+    session.command(Command::SetMode(dirpick::session::SearchMode::Contents));
+    session.command(Command::SetQuery("default".into()));
+    settled(&mut session);
+    assert_eq!(paths(&session), ["justfile"]);
+    assert_eq!(session.state().errors, 0);
 }

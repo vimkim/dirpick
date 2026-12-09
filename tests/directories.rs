@@ -122,10 +122,7 @@ fn directories_share_fuzzy_filters_and_independent_traversal_settings() {
     session.command(Command::SetMode(SearchMode::Directories));
     session.command(Command::SetExclude("^blocked$".into()));
     settled(&mut session);
-    assert_eq!(
-        paths(&session),
-        ["Src", "other", "other/source", "src", "src-more"]
-    );
+    assert_eq!(paths(&session), ["Src", "other", "src", "src-more"]);
     session.command(Command::SetQuery("src".into()));
     settled(&mut session);
     assert_eq!(paths(&session), ["Src", "src", "src-more", "other/source"]);
@@ -163,6 +160,8 @@ fn directory_preview_lists_immediate_children_with_scope_relative_visibility() {
     }
     fs::write(root.path().join(".ignore"), "keep-ignored/\n").unwrap();
     std::os::unix::fs::symlink(root.path(), root.path().join("dest/keep-link")).unwrap();
+    std::os::unix::fs::symlink(root.path().join("dest"), root.path().join("dest/self-loop"))
+        .unwrap();
     let mut session = SearchSession::open(root.path()).unwrap();
     session.command(Command::SetMode(SearchMode::Directories));
     session.command(Command::SetQuery("dest".into()));
@@ -177,19 +176,25 @@ fn directory_preview_lists_immediate_children_with_scope_relative_visibility() {
             .map(|line| line.text.clone())
             .collect::<Vec<_>>()
     };
-    assert_eq!(children(&session), ["keep-sub/", "keep.txt"]);
+    assert_eq!(children(&session), ["keep-link/", "keep-sub/", "keep.txt"]);
     session.command(Command::ToggleHidden);
     session.command(Command::ToggleIgnored);
     settled(&mut session);
     assert_eq!(
         children(&session),
-        [".keep-hidden", "keep-ignored/", "keep-sub/", "keep.txt"]
+        [
+            ".keep-hidden",
+            "keep-ignored/",
+            "keep-link/",
+            "keep-sub/",
+            "keep.txt",
+        ]
     );
     session.command(Command::SetExclude("^dest/keep-sub$".into()));
     settled(&mut session);
     assert_eq!(
         children(&session),
-        [".keep-hidden", "keep-ignored/", "keep.txt"]
+        [".keep-hidden", "keep-ignored/", "keep-link/", "keep.txt"]
     );
 }
 
@@ -378,5 +383,59 @@ fn back_explains_a_vanished_directory_and_selects_a_remaining_result() {
             .state()
             .message
             .contains("Previous selection unavailable")
+    );
+}
+
+#[test]
+fn parent_auto_selects_exited_directory_and_forward_restores_undone_scope() {
+    let root = tempdir().unwrap();
+    let alpha = root.path().join("alpha");
+    let beta = root.path().join("beta");
+    let gamma = root.path().join("gamma");
+    for dir in [&alpha, &beta, &gamma] {
+        fs::create_dir(dir).unwrap();
+        fs::write(dir.join("file.txt"), "content\n").unwrap();
+    }
+    let mut session = SearchSession::open(&beta).unwrap();
+    session.command(Command::SetMode(SearchMode::Directories));
+    settled(&mut session);
+
+    session.command(Command::Parent);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path());
+    assert_eq!(session.state().selected().unwrap().path, beta);
+
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, beta);
+
+    session.command(Command::Back);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path());
+    assert_eq!(session.state().selected().unwrap().path, beta);
+
+    session.command(Command::Forward);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, beta);
+
+    session.command(Command::Back);
+    settled(&mut session);
+    session.command(Command::Select(2));
+    session.command(Command::BrowseSelected);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, gamma);
+    session.command(Command::Forward);
+    assert_eq!(session.state().message, "No newer scope");
+
+    // In Files mode, Parent selects the first file inside the exited directory.
+    session.command(Command::SetMode(SearchMode::Files));
+    session.command(Command::ApplyScope(beta.clone()));
+    settled(&mut session);
+    session.command(Command::Parent);
+    settled(&mut session);
+    assert_eq!(session.state().settings.scope, root.path());
+    assert_eq!(
+        session.state().selected().unwrap().relative,
+        "beta/file.txt"
     );
 }

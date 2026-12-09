@@ -223,7 +223,9 @@ fn directory(
         }
         match entry {
             Ok(entry) if entry.depth() == 1 && policy.accepts_path(entry.path()) => {
-                if let Some(error) = entry.error() {
+                if let Some(error) = entry.error()
+                    && !crate::traversal::is_ignored_walk_error(error)
+                {
                     preview.status = format!("Cannot read directory: {error}");
                 }
                 let mut name = entry.file_name().to_string_lossy().into_owned();
@@ -232,7 +234,9 @@ fn directory(
                 }
                 children.push((entry.path().to_owned(), name));
             }
-            Err(error) => preview.status = format!("Cannot read directory: {error}"),
+            Err(error) if !crate::traversal::is_ignored_walk_error(&error) => {
+                preview.status = format!("Cannot read directory: {error}");
+            }
             _ => {}
         }
     }

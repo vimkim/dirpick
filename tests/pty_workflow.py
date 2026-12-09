@@ -16,7 +16,6 @@ with tempfile.TemporaryDirectory(prefix="dirpick-workflow-") as root:
     picker = Picker(binary, root, 70, 18)
     try:
         picker.wait("source.rs")
-        picker.send(b"\x1b", " NORMAL ")
         picker.resize(60, 12)
         picker.wait("Resize terminal")
         picker.send(b" ?", "Keyboard help")
@@ -35,9 +34,8 @@ with tempfile.TemporaryDirectory(prefix="dirpick-workflow-") as root:
     picker = Picker(binary, viewport_root, 70, 18)
     try:
         picker.wait("context.rs")
-        picker.send(b"\x1b", " NORMAL ")
-        picker.send(b" cineedle", "Results · 1")
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"cneedle", "Results · 1")
+        picker.send(b"\x1b", " NAV ")
         picker.send(b" p", "selected needle 260")
         picker.send(b"\x03")
         assert picker.finish() == b""
@@ -51,10 +49,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-workflow-") as root:
     picker = Picker(binary, memory_root, 70, 18)
     try:
         picker.wait("minified.txt")
-        picker.send(b"\x1b", " NORMAL ")
-        picker.send(b" cix", "PARTIAL")
+        picker.send(b"cx", "PARTIAL")
         picker.wait("16 MiB")
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"\x1b", " NAV ")
         picker.wait("Space Shortcuts")
         picker.send(b" ?", "Keyboard help")
         picker.send(b"\x1b[F", "filters")
@@ -68,13 +65,12 @@ with tempfile.TemporaryDirectory(prefix="dirpick-workflow-") as root:
     picker = Picker(binary, root, 70, 18)
     try:
         picker.wait("source.rs")
-        picker.send(b"\x1b", " NORMAL ")
-        picker.send(b" cilimit", "PARTIAL")  # Contents, row retention limit
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"climit", "PARTIAL")  # Contents, row retention limit
+        picker.send(b"\x1b", " NAV ")
         picker.wait("Space Shortcuts")
         picker.send(b"\x19\x19", "payload sent")
         picker.wait("PARTIAL")
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"\x1b", " NAV ")
         picker.wait("Space Shortcuts")
         picker.send(b"\x03")
         assert picker.finish() == b""
@@ -91,9 +87,8 @@ with tempfile.TemporaryDirectory(prefix="dirpick-workflow-") as root:
     picker = Picker(binary, error_root, 70, 18)
     try:
         picker.wait("dirpick")
-        picker.send(b"\x1b", " NORMAL ")
-        picker.send(b" cineedle", "1 errors")
-        picker.send(b"\x1b", " NORMAL ")
+        picker.send(b"cneedle", "1 errors")
+        picker.send(b"\x1b", " NAV ")
         picker.wait("Space Shortcuts")
         picker.send(b" ?", "Keyboard help")
         picker.send(b"\x1b[F", "(os error 13)")  # End: full feedback across wrapped lines
@@ -141,11 +136,11 @@ input()
         preview_pane = False
         try:
             picker.wait("[Project]")
-            picker.send("needle", "File   needle")
-            picker.send("\t\\.rs$", "Path + \\.rs$")
-            picker.send("\ttop", "Path - top")
+            picker.send("/needle", "File   needle")
+            picker.send("\x1b[B\\.rs$", "Path + \\.rs$")
+            picker.send("\x1b[Btop", "Path - top")
             picker.wait("Results · 1")
-            picker.send(b"\x1b[Z", "> Path +")  # Shift-Tab reverses focus
+            picker.send(b"\x1b[A", "> Path +")  # Up moves to previous field
             picker.send(b"\x06\x15", "> File  ")
             picker.send("한X界", "File   한X界")
             picker.send(b"\x1b[H\x1b[C\x1b[3~", "File   한界")  # scalar-safe editing
@@ -164,22 +159,23 @@ input()
             picker.send(b"\x19\x19", "payload sent")
             payloads = re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", picker.output)
             assert base64.b64decode(payloads[-1]) == os.fsencode(selected)
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
             picker.send(b" s", "[CWD]")  # Space s, shared fields preserved
             picker.wait("File   needle")
             picker.wait("Path + \\.rs$")
             picker.send(b" b", "[Project]")  # Back restores preset/search
-            picker.send(b" c", "[c Contents]")
+            picker.send(b"c", "[c Contents]")
             picker.wait("Results · 2")
-            picker.send(b" r", "Regex:on")  # Space r
+            picker.send(b"\x12", "Regex:on")  # Ctrl-R toggles Regex even while editing
             if columns < 100:
+                picker.send(b"\x1b", " NAV ")
                 picker.send(b" p", "needle 251")
                 preview_pane = True
             else:
                 picker.wait("needle 251")
-            picker.send(b"\x1b[B", "needle 260")
-            picker.send(b"\x1b[A", "needle 251")
-            picker.send(b"\x1b[B", "needle 260")
+            picker.send(b"\x0e", "needle 260")
+            picker.send(b"\x10", "needle 251")
+            picker.send(b"\x0e", "needle 260")
             paged_context = 260 - (rows - 13) // 2 + max(1, rows - 14)
             picker.send(b"\x1b[6~", f"context {paged_context}")
             scroll_first = min(map(int, re.findall(r"context (\d+)", picker.screen.text())))
@@ -189,6 +185,7 @@ input()
                 picker.wait("Path + \\.rs$")
                 picker.wait("Ignored:off")
                 if width < 100 and not preview_pane:
+                    picker.send(b"\x1b", " NAV ")
                     picker.send(b" p", f"context {scroll_first}")
                     preview_pane = True
                 picker.wait(f"context {scroll_first}")
@@ -202,25 +199,24 @@ input()
             # Invalid manual scopes retain the current result and field focus.
             picker.send(b"\x0c\x15missing-directory\r", "Cannot apply scope")
             picker.wait("> Scope missing-directory")
-            picker.send(b"\x15.\r", "> Text  ")
+            picker.send(b"\x15.\r", " NAV ")
             picker.wait("Text   needle", absent=True)
-            picker.send(b"\x1b", " NORMAL ")
             picker.send(b" b", "Text   needle")
             picker.wait(f"context {scroll_first}")
             picker.send(b"\x06", "> Text  ")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
             picker.send(b" h i", "Hidden:on  i Ignored:on")
-            picker.send(b" d", "[d Directories]")
-            picker.send(b"\ti\x15", "> Path +")
+            picker.send(b"d", "[d Directories]")
+            picker.send(b"+\x15", "> Path +")
             picker.wait("Children 1") if columns >= 100 or preview_pane else None
             children_page = f"Children {rows - 13}"
             picker.send(b"\x06\x1b[6~", children_page)
             picker.send(b"\r", "[Custom]")
             picker.wait("Dir    needle", absent=True)
             # Deliberately change shared state inside the browsed scope.
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send(b" fijunk", "0 files")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
+            picker.send(b"fjunk", "0 files")
+            picker.send(b"\x1b", " NAV ")
             picker.send(b" h r", "Hidden:off")
             picker.send(b" b", "[d Directories]")
             picker.wait("Dir    needle")
@@ -241,11 +237,11 @@ input()
         picker = Picker(binary, launch, columns, rows, ["--json"])
         try:
             picker.wait("dirpick")
-            picker.send(b"needle")
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send(b" ci\x15context")
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send(b" d")
+            picker.send(b"/needle")
+            picker.send(b"\x1b", " NAV ")
+            picker.send(b"c\x15context")
+            picker.send(b"\x1b", " NAV ")
+            picker.send(b"d")
             picker.send(b"q" if columns == 80 else b"\x03")
             assert picker.finish() == b""
         finally:

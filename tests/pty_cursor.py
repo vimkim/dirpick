@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
     picker = Picker(binary, root, 120, 32)
     try:
         picker.wait("needle.rs")
-        picker.wait(" INSERT ")
+        picker.wait(" NAV ")
 
         def edit(keys, text, offset=0, label="File  ", result=None):
             start = len(picker.output)
@@ -75,6 +75,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
                 picker.wait(result)
             audit(picker.output, start, caret(picker, label, offset))
 
+        edit(b"/", "> File  ", 0)
         for _ in range(3):
             edit(b"x", "File   x", 1, result="No matching files")
             edit(b"\x7f", "Results · 1", result="needle.rs")
@@ -82,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
         edit(b"\x1b[D", "File   needle", 5)
         edit(b"\x1b[H", "File   needle", 0)
         edit(b"\x1b[F", "File   needle", 6)
-        edit(b"\t", "> Path +", 0, "Path +")
+        edit(b"\x1b[B", "> Path +", 0, "Path +")
         edit(b"rs", "Path + rs", 2, "Path +")
         edit(b"\x06", "> File  ", 6)
 
@@ -97,12 +98,12 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
             picker.send(keys, text)
             audit(picker.output, start, None if keys == b"\x19" else caret(picker, offset=6))
 
-        for keys, text in [(b"\x1b", " NORMAL "), (b" ", "Space → Shortcuts"),
-                           (b"?", "Keyboard help"), (b"\x1b", " NORMAL ")]:
+        for keys, text in [(b"\x1b", " NAV "), (b" ", "Space → Shortcuts"),
+                           (b"?", "Keyboard help"), (b"\x1b", " NAV ")]:
             start = len(picker.output)
             picker.send(keys, text)
             audit(picker.output, start, None)
-        edit(b"i", " INSERT ", 6)
+        edit(b"/", " EDIT ", 6)
         picker.send(b"\x03")
         assert picker.finish() == b"", "Terminal output leaked to stdout"
     finally:

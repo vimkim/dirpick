@@ -1,4 +1,4 @@
-"""Mode-specific field labels, placeholders, and Ctrl-Y / Space y Copy menu."""
+"""Mode-specific field labels, placeholders, symlinks, and Ctrl-Y / y Copy menu."""
 import base64
 import os
 import re
@@ -14,6 +14,13 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
     with open(target, "w") as source:
         source.write("first line\nneedle match\n")
 
+    ext = os.path.join(root, "external-src")
+    os.mkdir(ext)
+    ext_just = os.path.join(ext, "justfile")
+    with open(ext_just, "w") as source:
+        source.write("default:\n    @echo symlinked justfile\n")
+    os.symlink(ext_just, os.path.join(sub, "justfile"))
+
     def last_payload(picker):
         payloads = re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", picker.output)
         assert payloads, "No OSC 52 payload emitted"
@@ -23,14 +30,17 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
         environment = {"NO_COLOR": "1"} if columns == 80 else {}
         picker = Picker(binary, root, columns, rows, environment=environment)
         try:
-            # Files mode labels & placeholders.
+            # Files mode labels, placeholders, and symlinked justfile discovery.
+            picker.wait(" NAV ")
             picker.wait("Files · fuzzy + path regex")
             picker.wait("File   fuzzy file path")
             picker.wait(r"Path + path regex, e.g. \.rs$")
             picker.wait("Path - skip path, e.g. test")
+            picker.wait("sub/justfile")
 
-            # Typing hides the placeholder; Ctrl-Y opens Copy menu in Files mode.
-            picker.send("alpha", "File   alpha")
+            # '/' enters EDIT; typing hides the placeholder; Ctrl-Y opens Copy menu.
+            picker.send("/alpha", "File   alpha")
+            picker.wait(" EDIT ")
             picker.wait("fuzzy file path", absent=True)
             picker.wait("Results · 1")
 
@@ -38,9 +48,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
             picker.wait("Contents mode only")
             # 'l' is ignored outside Contents mode.
             picker.send("l", "Ctrl-Y → Copy")
-            # Esc closes without changing Insert mode.
+            # Esc closes without leaving EDIT.
             picker.send(b"\x1b", "Ctrl-Y → Copy", absent=True)
-            picker.wait(" INSERT ")
+            picker.wait(" EDIT ")
 
             # 'p' copies file path; 'd' copies parent directory.
             picker.send(b"\x19", "Ctrl-Y → Copy")
@@ -51,11 +61,12 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
             picker.send("d", "payload sent")
             assert last_payload(picker) == sub
 
-            # Contents mode labels, placeholders, and path:line copy.
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send("c", "Contents · text + path regex")
-            picker.send("/\x15", "Text   literal text in files")
-            picker.send("needle", "Text   needle")
+            # Tab switches modes without leaving EDIT; Esc returns to NAV.
+            picker.send("\t", "[d Directories]")
+            picker.wait(" EDIT ")
+            picker.send("\t", "[c Contents]")
+            picker.wait(" EDIT ")
+            picker.send("\x15needle", "Text   needle")
             picker.wait("Results · 1")
 
             picker.send(b"\x19", "Ctrl-Y → Copy")
@@ -67,15 +78,16 @@ with tempfile.TemporaryDirectory(prefix="dirpick-copy-") as root:
             picker.send("p", "OSC 52 payload sent")
             assert last_payload(picker) == target
 
-            # Directories mode labels, placeholders, and Space y Copy menu.
-            picker.send(b"\x1b", " NORMAL ")
+            # 1-key 'd' from NAV opens Directories; 'y' opens Copy menu in NAV.
+            picker.send(b"\x1b", " NAV ")
             picker.send("d", "Dirs · fuzzy + path regex")
+            picker.wait(" NAV ")
             picker.send("/\x15", "Dir    fuzzy directory path")
             picker.wait("path regex, e.g. ^src")
             picker.wait("skip path, e.g. target")
-            picker.wait("Results · 1")
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send(" y", "Ctrl-Y → Copy")
+            picker.send(b"\x1b", " NAV ")
+            picker.send("j")  # select 'sub' (after 'external-src')
+            picker.send("y", "Ctrl-Y → Copy")
             picker.send("d", "OSC 52 payload sent")
             assert last_payload(picker) == sub
 

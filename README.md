@@ -33,20 +33,24 @@ needed. Git is optional and used only to find the Project root.
 
 ## Search files, directories, and contents
 
-Start typing in Query. Press `Esc` for Normal mode, then `f`, `d`, or `c` to
-switch search modes. Query, filters, and settings carry across modes.
+Dirpick opens in **Navigate (`NAV`)** mode so you can browse results immediately
+with arrow keys or `hjkl`. Press `f` (Files) or `c` (Contents) to switch modes and
+start typing right away, `d` for yazi-style Directories navigation, or `/` to edit
+the active query. Press `Esc` to return to `NAV`, `↓`/`↑` to step vertically across
+fields and into results, and `Tab` or `F1`–`F3` to switch search modes anywhere
+without losing your query, filters, or focus.
 
 | Mode | Find | Act on a result |
 | --- | --- | --- |
 | Files | Fuzzy path fragments, such as `src main` | `Enter` opens the file in your editor |
-| Directories | Fuzzy directory paths | `Enter` browses into the directory |
-| Contents | Literal text, or regex with `Space r` | `Enter` opens the matching line in Vim or Neovim |
+| Directories | Immediate children when empty; fuzzy paths when typing | `→`/`l` or `Enter` browses in; `←`/`h` goes up and re-selects |
+| Contents | Literal text, or regex with `Ctrl-R` (`Space r`) | `Enter` opens the matching line in Vim or Neovim |
 
 `Path +` (Include) and `Path -` (Exclude) filter relative paths with regex across all
 modes (empty fields show an example hint). Query labels change by mode (`File`, `Dir`,
 or `Text`), and uppercase characters make a query or filter case-sensitive. Use
 `Space h` to reveal hidden entries and `Space i` to include ignored paths. Both
-shortcuts work in Normal mode.
+shortcuts work in `NAV` mode.
 
 ### Read matches in context
 
@@ -61,10 +65,11 @@ its exact line requires Vim or Neovim.
 
 ### Browse without leaving the search
 
-Directories mode previews immediate children. Press `Enter` to browse inside,
-then use Left or `H` in Normal mode to move to the parent. Right browses one
-directory toward the selected result. `Space b` restores the previous scope
-and search.
+Directories mode opens immediate subdirectories when empty (and searches recursively
+once you type a query or `Path +` filter), previewing immediate children on the right.
+Press `→`, `l`, or `Enter` to browse inside, and `←` or `h` in `NAV` to move to the
+parent while automatically re-selecting the directory you just left. `Backspace`, `u`,
+or `[` steps Back in scope history, and `]` steps Forward again.
 
 ![Directories mode with src selected: directory results on the left and the Rust files and terminal subdirectory inside src on the right.](assets/readme/directories.png)
 
@@ -75,21 +80,25 @@ your terminal and SSH client.
 
 ## Keep your hands on the keyboard
 
-Dirpick starts in Insert mode with Query focused. Type immediately, including
-spaces. Press `Esc` for Normal mode, then `Space` to discover shortcuts.
+Dirpick starts in **Navigate (`NAV`)** mode with Results focused. Press `f` or `c`
+to jump straight into editing Files or Contents, `d` to browse Directories, or `/`
+to edit the current Query. Press `Esc` from any field to return to `NAV`, and `Space`
+in `NAV` to discover all shortcuts.
 
 | Key | Action |
 | --- | --- |
-| `Esc` | Return to Normal mode or close help |
-| `i` or `/` in Normal | Edit the focused field or Query |
-| `Tab` / `Shift-Tab` | Move between Query (`File`/`Dir`/`Text`), `Path +`, `Path -`, and `Scope` |
-| `Ctrl-P` / `Ctrl-N` or `↑` / `↓` | Select a result in either input mode |
-| `j` / `k` in Normal | Select the next or previous result |
-| `←` / `→` in Normal | Browse to the parent or one directory toward the selected result |
-| `Enter` | Open a file or browse a directory |
-| `Space s` in Normal | Switch between Project root and launch CWD |
-| `Space ?` in Normal | Show keyboard help and full status details |
-| `Ctrl-C` in either mode, or `q` in Normal | Quit |
+| `f` / `c` in `NAV` | Switch to Files / Contents and start editing Query |
+| `d` in `NAV` | Switch to yazi-style Directories navigation |
+| `Tab` / `Shift-Tab` or `F1`–`F3` | Switch Files / Directories / Contents from anywhere |
+| `↓` / `↑` in `EDIT` | Move vertically across Query, `Path +`, `Path -`, and Results |
+| `Esc` | Return to `NAV` or close help / popup |
+| `←` / `→` or `h` / `l` in `NAV` | Parent directory (auto-selects exited dir) / browse into directory |
+| `Backspace` / `u` / `[` and `]` in `NAV` | Go Back / Forward in scope history |
+| `Ctrl-P` / `Ctrl-N` | Select a result from anywhere without leaving `EDIT` |
+| `Enter` | Open a file, browse a directory, or apply `Scope` |
+| `Space s` in `NAV` | Switch between Project root and launch CWD |
+| `Space ?` or `?` in `NAV` | Show keyboard help and full status details |
+| `Ctrl-C` anywhere, or `q` in `NAV` | Quit |
 
 The interface supports terminals of at least **70 columns × 18 rows**.
 At 100 columns or more, Results and Preview sit side by side. In narrower terminals,
@@ -118,9 +127,9 @@ Dirpick does not edit shell configuration. See the
 
 ## Reference and development
 
-Search respects ignore files by default and reports partial results when it
-reaches a limit. Content search and previews support UTF-8 text files up to
-2 MiB. Symlink entries are skipped during traversal.
+Search follows symlinked files and directories (safely skipping loops and dangling
+links), respects ignore files by default, and reports partial results when it reaches
+a limit. Content search and previews support UTF-8 text files up to 2 MiB.
 
 - [Search behavior, limits, and terminal details](docs/usage.md)
 - [Build, tests, and installation checks](docs/development.md)

@@ -15,17 +15,13 @@ use tui_input::{Input, InputRequest, backend::crossterm::to_input_request};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Focus {
+    Results,
     Query,
     Include,
     Exclude,
     Scope,
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InputMode {
-    Normal,
-    Insert,
 }
 #[derive(Default)]
 struct Field {
@@ -166,6 +162,7 @@ enum Shortcut {
     Scope,
     Parent,
     Back,
+    Forward,
     Hidden,
     Ignored,
     Pane,
@@ -175,7 +172,7 @@ enum Shortcut {
     Query,
 }
 impl Shortcut {
-    const ALL: [(char, Self); 14] = [
+    const ALL: [(char, Self); 15] = [
         ('f', Self::Files),
         ('d', Self::Directories),
         ('c', Self::Contents),
@@ -185,6 +182,7 @@ impl Shortcut {
         ('s', Self::Scope),
         ('u', Self::Parent),
         ('b', Self::Back),
+        ('n', Self::Forward),
         ('p', Self::Pane),
         ('y', Self::Copy),
         ('?', Self::Help),
@@ -201,6 +199,7 @@ impl Shortcut {
             Self::Scope => "Project / CWD",
             Self::Parent => "Parent directory",
             Self::Back => "Previous scope & search",
+            Self::Forward => "Forward scope",
             Self::Hidden => "Hidden paths",
             Self::Ignored => "Ignored paths",
             Self::Pane => "Results / Preview",
@@ -214,7 +213,6 @@ impl Shortcut {
 
 pub struct Workbench {
     focus: Focus,
-    input_mode: InputMode,
     query: Field,
     include: Field,
     exclude: Field,
@@ -232,8 +230,7 @@ pub struct Workbench {
 impl Workbench {
     pub fn new(session: &SearchSession) -> Self {
         let mut ui = Self {
-            focus: Focus::Query,
-            input_mode: InputMode::Insert,
+            focus: Focus::Results,
             query: Field::default(),
             include: Field::default(),
             exclude: Field::default(),
@@ -250,6 +247,17 @@ impl Workbench {
         };
         ui.sync(session);
         ui
+    }
+    fn is_editing(&self) -> bool {
+        self.focus != Focus::Results
+    }
+    fn cycle_mode(&self, session: &mut SearchSession, reverse: bool) {
+        let next = match (session.state().settings.mode, reverse) {
+            (SearchMode::Files, false) | (SearchMode::Contents, true) => SearchMode::Directories,
+            (SearchMode::Directories, false) | (SearchMode::Files, true) => SearchMode::Contents,
+            (SearchMode::Contents, false) | (SearchMode::Directories, true) => SearchMode::Files,
+        };
+        session.command(Command::SetMode(next));
     }
     fn sync(&mut self, session: &SearchSession) {
         self.query.set(session.state().settings.query.clone());
@@ -270,7 +278,7 @@ impl Workbench {
         {
             if session.state().generation > generation {
                 self.sync(session);
-                self.focus = Focus::Query;
+                self.focus = Focus::Results;
             }
             self.applying_scope = None;
         }
@@ -380,11 +388,18 @@ impl Workbench {
             {
                 self.leader = false;
                 match shortcut {
-                    Shortcut::Files => session.command(Command::SetMode(SearchMode::Files)),
-                    Shortcut::Directories => {
-                        session.command(Command::SetMode(SearchMode::Directories))
+                    Shortcut::Files => {
+                        session.command(Command::SetMode(SearchMode::Files));
+                        self.focus = Focus::Query;
                     }
-                    Shortcut::Contents => session.command(Command::SetMode(SearchMode::Contents)),
+                    Shortcut::Directories => {
+                        session.command(Command::SetMode(SearchMode::Directories));
+                        self.focus = Focus::Results;
+                    }
+                    Shortcut::Contents => {
+                        session.command(Command::SetMode(SearchMode::Contents));
+                        self.focus = Focus::Query;
+                    }
                     Shortcut::Regex => session.command(Command::ToggleRegex),
                     Shortcut::Scope => {
                         session.command(Command::ToggleScope);
@@ -393,6 +408,10 @@ impl Workbench {
                     Shortcut::Parent => session.command(Command::Parent),
                     Shortcut::Back => {
                         session.command(Command::Back);
+                        self.sync(session);
+                    }
+                    Shortcut::Forward => {
+                        session.command(Command::Forward);
                         self.sync(session);
                     }
                     Shortcut::Hidden => session.command(Command::ToggleHidden),
@@ -404,78 +423,29 @@ impl Workbench {
                         self.help_scroll = 0;
                     }
                     Shortcut::Quit => return true,
-                    Shortcut::Query => {
-                        self.focus = Focus::Query;
-                        self.input_mode = InputMode::Insert;
-                    }
+                    Shortcut::Query => self.focus = Focus::Query,
                 }
             }
             return false;
         }
         match key.code {
-            KeyCode::Esc => self.input_mode = InputMode::Normal,
-            KeyCode::Char(' ')
-                if self.input_mode == InputMode::Normal
-                    && !key
-                        .modifiers
-                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-            {
-                self.leader = true;
-            }
-            KeyCode::Char(character)
-                if self.input_mode == InputMode::Normal
-                    && !key
-                        .modifiers
-                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-            {
-                match character {
-                    'i' => self.input_mode = InputMode::Insert,
-                    '/' => {
-                        self.focus = Focus::Query;
-                        self.input_mode = InputMode::Insert;
-                    }
-                    'j' => session.command(Command::MoveSelection(1)),
-                    'k' => session.command(Command::MoveSelection(-1)),
-                    'f' => session.command(Command::SetMode(SearchMode::Files)),
-                    'd' => session.command(Command::SetMode(SearchMode::Directories)),
-                    'c' => session.command(Command::SetMode(SearchMode::Contents)),
-                    'H' => session.command(Command::Parent),
-                    'q' => return true,
-                    _ => {}
-                }
-            }
-            KeyCode::Left if self.input_mode == InputMode::Normal && key.modifiers.is_empty() => {
-                session.command(Command::Parent)
-            }
-            KeyCode::Right if self.input_mode == InputMode::Normal && key.modifiers.is_empty() => {
-                session.command(Command::BrowseSelected)
-            }
+            KeyCode::Esc => self.focus = Focus::Results,
+            KeyCode::F(1) => session.command(Command::SetMode(SearchMode::Files)),
+            KeyCode::F(2) => session.command(Command::SetMode(SearchMode::Directories)),
+            KeyCode::F(3) => session.command(Command::SetMode(SearchMode::Contents)),
             KeyCode::Tab | KeyCode::BackTab => {
                 let reverse =
                     key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT);
-                self.focus = if reverse {
-                    match self.focus {
-                        Focus::Query => Focus::Scope,
-                        Focus::Include => Focus::Query,
-                        Focus::Exclude => Focus::Include,
-                        Focus::Scope => Focus::Exclude,
-                    }
-                } else {
-                    match self.focus {
-                        Focus::Query => Focus::Include,
-                        Focus::Include => Focus::Exclude,
-                        Focus::Exclude => Focus::Scope,
-                        Focus::Scope => Focus::Query,
-                    }
-                }
+                self.cycle_mode(session, reverse);
             }
             KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.focus = Focus::Query;
-                self.input_mode = InputMode::Insert;
             }
             KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.focus = Focus::Scope;
-                self.input_mode = InputMode::Insert;
+            }
+            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                session.command(Command::ToggleRegex);
             }
             KeyCode::Char('y') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.open_copy_menu(session)
@@ -489,8 +459,6 @@ impl Workbench {
             KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 session.command(Command::MoveSelection(1))
             }
-            KeyCode::Up => session.command(Command::MoveSelection(-1)),
-            KeyCode::Down => session.command(Command::MoveSelection(1)),
             KeyCode::PageUp => session.command(Command::PagePreview(-1)),
             KeyCode::PageDown => session.command(Command::PagePreview(1)),
             KeyCode::Enter if self.focus == Focus::Scope => {
@@ -498,13 +466,94 @@ impl Workbench {
                 session.command(Command::ApplyScope(self.scope.text().into()));
             }
             KeyCode::Enter => session.command(Command::OpenSelected),
-            _ if self.input_mode == InputMode::Insert => self.edit_field(session, key),
-            _ => {}
+            _ if self.focus == Focus::Results => match key.code {
+                KeyCode::Up if key.modifiers.is_empty() => {
+                    session.command(Command::MoveSelection(-1))
+                }
+                KeyCode::Down if key.modifiers.is_empty() => {
+                    session.command(Command::MoveSelection(1))
+                }
+                KeyCode::Left if key.modifiers.is_empty() => session.command(Command::Parent),
+                KeyCode::Right if key.modifiers.is_empty() => {
+                    session.command(Command::BrowseSelected)
+                }
+                KeyCode::Backspace
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    session.command(Command::Back);
+                    self.sync(session);
+                }
+                KeyCode::Char(' ')
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    self.leader = true;
+                }
+                KeyCode::Char(character)
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    match character {
+                        'j' => session.command(Command::MoveSelection(1)),
+                        'k' => session.command(Command::MoveSelection(-1)),
+                        'h' | 'H' => session.command(Command::Parent),
+                        'l' => session.command(Command::BrowseSelected),
+                        'u' | '[' => {
+                            session.command(Command::Back);
+                            self.sync(session);
+                        }
+                        ']' => {
+                            session.command(Command::Forward);
+                            self.sync(session);
+                        }
+                        'f' => {
+                            session.command(Command::SetMode(SearchMode::Files));
+                            self.focus = Focus::Query;
+                        }
+                        'c' => {
+                            session.command(Command::SetMode(SearchMode::Contents));
+                            self.focus = Focus::Query;
+                        }
+                        'd' => session.command(Command::SetMode(SearchMode::Directories)),
+                        '/' => self.focus = Focus::Query,
+                        'i' | '+' => self.focus = Focus::Include,
+                        'x' | '-' => self.focus = Focus::Exclude,
+                        'y' => self.open_copy_menu(session),
+                        '?' => {
+                            self.help = true;
+                            self.help_scroll = 0;
+                        }
+                        'q' => return true,
+                        _ => {}
+                    }
+                }
+                _ => {}
+            },
+            KeyCode::Down if key.modifiers.is_empty() => {
+                self.focus = match self.focus {
+                    Focus::Query => Focus::Include,
+                    Focus::Include => Focus::Exclude,
+                    Focus::Exclude | Focus::Scope | Focus::Results => Focus::Results,
+                };
+            }
+            KeyCode::Up if key.modifiers.is_empty() => {
+                self.focus = match self.focus {
+                    Focus::Exclude => Focus::Include,
+                    Focus::Include => Focus::Query,
+                    Focus::Query | Focus::Scope | Focus::Results => self.focus,
+                };
+            }
+            _ => self.edit_field(session, key),
         }
         false
     }
     fn edit_field(&mut self, session: &mut SearchSession, key: KeyEvent) {
         let field = match self.focus {
+            Focus::Results => return,
             Focus::Query => &mut self.query,
             Focus::Include => &mut self.include,
             Focus::Exclude => &mut self.exclude,
@@ -519,7 +568,7 @@ impl Workbench {
                 Focus::Exclude => {
                     session.command(Command::SetExclude(self.exclude.text().to_owned()))
                 }
-                Focus::Scope => {}
+                Focus::Results | Focus::Scope => {}
             }
         }
     }
@@ -530,11 +579,11 @@ impl Workbench {
         if area.width < 70 || area.height < 18 {
             frame.render_widget(
                 Paragraph::new(if self.help {
-                    "Keyboard help · Esc close · Ctrl-C quit\nNORMAL: i Insert · / edit Query · Space shortcuts\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P/N or Up/Down select · Normal j/k also select · q / Ctrl-C quit\nNormal f/d/c or Space f/d/c: Files/Directories/Contents\nSpace r Regex · Space s Project/CWD · Space p Pane\nSpace h Hidden · Space i Ignored · Space ? Help\nTab / Shift-Tab: File/Dir/Text, Path +, Path -, Scope\nCtrl-F Query · Ctrl-L Scope · Path +/-: path regex\nInsert: Ctrl-W word · Ctrl-U clear · Ctrl-K to end\nCtrl-A/E start/end · Ctrl-B left · Ctrl-H/D delete\nCtrl-arrows words · Ctrl-Delete delete word\nNormal Left / H / Space u Parent · Right browse · Space b Back\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y / Space y: Copy menu (p Path, l Path:line, d Dir)\nPageUp/PageDown preview"
-                } else if self.input_mode == InputMode::Insert {
-                    "dirpick · Resize terminal to at least 70×18\nINSERT · Type normally · Esc Normal · Ctrl-C quit"
+                    "Keyboard help · Esc close · Ctrl-C quit\nNAV (default): ↑/↓ j/k select · ←/h parent · →/l enter dir\nBackspace/u/[ Back · ] Forward · d Directories · y Copy\nf Files (edit) · c Contents (edit) · / Query · + Path+ · - Path-\nSpace shortcuts · ? Help · q / Ctrl-C quit\nEDIT: type normally · ↓/↑ field or Results · Esc NAV\nTab/Shift-Tab or F1-F3: switch Files/Dirs/Contents anywhere\nCtrl-R Regex · Ctrl-F Query · Ctrl-L Scope · Ctrl-P/N select\nEdit: Ctrl-W word · Ctrl-U clear · Ctrl-K end · Ctrl-A/E home/end\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y / y: Copy menu (p Path, l Path:line, d Dir)\nPageUp/PageDown preview"
+                } else if self.is_editing() {
+                    "dirpick · Resize terminal to at least 70×18\nEDIT · Type normally · ↓/↑ Field · Esc Navigate · Ctrl-C quit"
                 } else {
-                    "dirpick · Resize terminal to at least 70×18\nNORMAL · i Edit · / Query · Space Shortcuts\nq / Ctrl-C quit · Space ? Help"
+                    "dirpick · Resize terminal to at least 70×18\nNAV · Arrows/hjkl Browse · f File · c Text · d Dir · Space Keys\nq / Ctrl-C quit · Space ? Help"
                 })
                 .wrap(Wrap { trim: false })
                 .style(self.theme.accent),
@@ -573,12 +622,13 @@ impl Workbench {
             });
             modes.push(Span::raw(" "));
         }
+        modes.push(Span::styled("Tab", self.theme.dim));
         frame.render_widget(Paragraph::new(Line::from(modes)), header[0]);
         frame.render_widget(
-            Paragraph::new(if self.input_mode == InputMode::Normal {
-                " Space Shortcuts "
+            Paragraph::new(if self.is_editing() {
+                " Esc Navigate    "
             } else {
-                " Esc Normal mode "
+                " Space Shortcuts "
             })
             .style(self.theme.badge(self.theme.accent)),
             header[1],
@@ -636,11 +686,13 @@ impl Workbench {
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
                 .title(search_title)
-                .border_style(if self.focus == Focus::Scope {
-                    self.theme.dim
-                } else {
-                    self.theme.mode(state.settings.mode)
-                }),
+                .border_style(
+                    if matches!(self.focus, Focus::Query | Focus::Include | Focus::Exclude) {
+                        self.theme.mode(state.settings.mode)
+                    } else {
+                        self.theme.dim
+                    },
+                ),
             controls[0],
         );
         frame.render_widget(
@@ -764,7 +816,7 @@ impl Workbench {
         let invalid_filters = state.query_error.is_some()
             || state.include_error.is_some()
             || state.exclude_error.is_some();
-        let details_hint = if self.input_mode == InputMode::Insert {
+        let details_hint = if self.is_editing() {
             "Esc Space ?"
         } else {
             "Space ?"
@@ -817,10 +869,12 @@ impl Workbench {
             .or(state.scan_error.as_ref())
         {
             error
-        } else if self.input_mode == InputMode::Normal {
-            "← Parent · → Browse · Space b Back · Ctrl-Y Copy · Ctrl-G cd & exit"
+        } else if self.focus == Focus::Scope {
+            "Enter Apply Scope · ↓/Esc Navigate · Ctrl-U Clear"
+        } else if self.is_editing() {
+            "↓/↑ Field/Results · Tab/F1-3 Mode · Ctrl-N/P Select · Esc Nav"
         } else {
-            "Ctrl-P/N Select · Esc H Parent · Esc Space b Back"
+            "←/→ Dir · Backspace/u Back · ] Fwd · + Path+ · - Path- · y Copy"
         };
         let mut detail = display_text(detail);
         if detail.width() > usize::from(vertical[3].width) {
@@ -855,30 +909,34 @@ impl Workbench {
                 },
             )),
             Line::raw(detail),
-            if self.input_mode == InputMode::Normal {
+            if !self.is_editing() {
                 Line::from(vec![
-                    Span::styled(" NORMAL ", self.theme.badge(self.theme.directories)),
-                    Span::styled(" i ", self.theme.files),
-                    Span::raw("Edit "),
+                    Span::styled(" NAV ", self.theme.badge(self.theme.directories)),
+                    Span::styled(" f ", self.theme.files),
+                    Span::raw("File "),
+                    Span::styled("d ", self.theme.directories),
+                    Span::raw("Dir "),
+                    Span::styled("c ", self.theme.contents),
+                    Span::raw("Text "),
                     Span::styled("/ ", self.theme.files),
-                    Span::raw("Query "),
-                    Span::styled("Space ", self.theme.accent),
-                    Span::raw("Keys "),
-                    Span::styled("j/k ", self.theme.directories),
-                    Span::raw("Select "),
+                    Span::raw("Edit "),
                     Span::styled("Enter ", self.theme.files),
                     Span::raw(format!("{enter_label} ")),
+                    Span::styled("Space ", self.theme.accent),
+                    Span::raw("Keys "),
                     Span::styled("q ", self.theme.contents),
                     Span::raw("Quit"),
                 ])
             } else {
                 Line::from(vec![
-                    Span::styled(" INSERT ", self.theme.badge(self.theme.files)),
-                    Span::raw(" Type to edit  "),
-                    Span::styled("Esc ", self.theme.directories),
-                    Span::raw("Normal  "),
+                    Span::styled(" EDIT ", self.theme.badge(self.theme.files)),
+                    Span::raw(" Type  "),
+                    Span::styled("↓/↑ ", self.theme.directories),
+                    Span::raw("Field  "),
                     Span::styled("Tab ", self.theme.contents),
-                    Span::raw("Fields  "),
+                    Span::raw("Mode  "),
+                    Span::styled("Esc ", self.theme.directories),
+                    Span::raw("Nav  "),
                     Span::styled("Enter ", self.theme.files),
                     Span::raw(enter_label),
                 ])
@@ -909,7 +967,7 @@ impl Workbench {
                 }
             }
             let help = format!(
-                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNORMAL: i edit focused field · / edit Query\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P / Ctrl-N or Up/Down: select · Normal j/k also select · q: quit\nSpace: shortcut guide in Normal\nNormal f / d / c: Files / Directories / Contents\nSpace f / d / c: same search modes\nNormal Left / H / Space u Parent · Right browse\nSpace b: restore previous scope and search\nSpace r: toggle content Regex\nSpace s: Project / immutable launch CWD\nSpace h / i: reveal Hidden / Ignored independently\nSpace p: Results/Preview below 100 columns\nSpace /: edit Query · Space y: Copy menu · Space ?: help · Space q: quit\nTab / Shift-Tab: File/Dir/Text query, Path + (include), Path - (exclude), Scope\nCtrl-F / Ctrl-L: edit Query / Scope in Insert\nInsert: Ctrl-W previous whitespace-delimited word\nCtrl-U clear field · Ctrl-K delete to end\nCtrl-A / Ctrl-E start / end · Ctrl-B left\nCtrl-H / Ctrl-D delete before / after cursor\nCtrl-Left / Right: word movement\nCtrl-Delete: delete to next word\nInsert Left/Right/Home/End: edit field cursor\nPageUp/PageDown preview\nCtrl-Y (or Space y): Copy menu (p Path, l Path:line, d Directory) via OSC 52\nPath + / Path -: relative path regex filters in all modes, smart case\nEnter in Scope: apply path · Esc Space b: Back from Insert\nEnter browse/editor in either mode · Ctrl-G cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
+                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNAV (default): ↑/↓ or j/k select · ←/h parent · →/l enter dir\nBackspace / u / [: Back · ]: Forward · y: Copy menu · q: quit\nf: Files + edit · c: Contents + edit · d: Directories (yazi browse)\n/: edit Query · +/i: edit Path + · -/x: edit Path - · ?: help\nSpace: shortcut guide in NAV\nEDIT: type normally, including spaces · Esc returns to NAV\n↓ / ↑ in EDIT: move between Query, Path +, Path -, and Results\nTab / Shift-Tab or F1 / F2 / F3: switch Files/Directories/Contents anywhere\nCtrl-R: toggle content Regex · Ctrl-F / Ctrl-L: edit Query / Scope\nCtrl-P / Ctrl-N: select result anywhere without leaving EDIT\nSpace s: Project / launch CWD · Space h / i: Hidden / Ignored\nSpace p: Results/Preview below 100 columns · Space b / n: Back / Forward\nEdit: Ctrl-W word · Ctrl-U clear · Ctrl-K end · Ctrl-A/E start/end\nCtrl-B left · Ctrl-H/D delete · Ctrl-Left/Right words · Ctrl-Delete word\nPageUp/PageDown preview\nCtrl-Y (or y in NAV): Copy menu (p Path, l Path:line, d Directory) via OSC 52\nPath + / Path -: relative path regex filters in all modes, smart case\nEnter in Scope: apply path · Enter in Results: browse dir / open editor\nCtrl-G: cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
                 feedback.join("\n")
             );
             let mut lines = Vec::new();
@@ -1173,7 +1231,7 @@ impl Workbench {
             );
         }
         if focused
-            && self.input_mode == InputMode::Insert
+            && self.is_editing()
             && !self.help
             && !self.leader
             && !self.copy_menu
@@ -1228,7 +1286,11 @@ impl Workbench {
                         state.results.len(),
                         if state.scanning { "· scanning" } else { "" }
                     ))
-                    .border_style(self.theme.mode(state.settings.mode)),
+                    .border_style(if self.focus == Focus::Results {
+                        self.theme.mode(state.settings.mode)
+                    } else {
+                        self.theme.dim
+                    }),
             )
             .style(self.theme.base)
             .highlight_style(self.theme.selected)
@@ -1501,30 +1563,33 @@ mod tests {
                 field.input.handle(InputRequest::GoToStart);
                 field.input.handle(InputRequest::GoToNextChar);
             }
-            for input_mode in [InputMode::Normal, InputMode::Insert] {
-                for focus in [Focus::Query, Focus::Include, Focus::Exclude, Focus::Scope] {
-                    ui.input_mode = input_mode;
-                    ui.focus = focus;
-                    session.command(Command::Select(0));
-                    let settings = session.state().settings.clone();
-                    let generation = session.state().generation;
-                    let fields = |ui: &Workbench| {
-                        [&ui.query, &ui.include, &ui.exclude, &ui.scope]
-                            .map(|field| (field.text().to_owned(), field.cursor_byte()))
-                    };
-                    let before = fields(&ui);
-                    for (key, expected) in [('p', 0), ('n', 1), ('n', 2), ('n', 2), ('p', 1)] {
-                        assert!(!ui.key(
-                            &mut session,
-                            KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL),
-                        ));
-                        ui.observe(&session);
-                        assert_eq!(session.state().selected_index, expected);
-                        assert_eq!(session.state().settings, settings);
-                        assert_eq!(session.state().generation, generation);
-                        assert_eq!(fields(&ui), before);
-                        assert!(ui.input_mode == input_mode && ui.focus == focus);
-                    }
+            for focus in [
+                Focus::Results,
+                Focus::Query,
+                Focus::Include,
+                Focus::Exclude,
+                Focus::Scope,
+            ] {
+                ui.focus = focus;
+                session.command(Command::Select(0));
+                let settings = session.state().settings.clone();
+                let generation = session.state().generation;
+                let fields = |ui: &Workbench| {
+                    [&ui.query, &ui.include, &ui.exclude, &ui.scope]
+                        .map(|field| (field.text().to_owned(), field.cursor_byte()))
+                };
+                let before = fields(&ui);
+                for (key, expected) in [('p', 0), ('n', 1), ('n', 2), ('n', 2), ('p', 1)] {
+                    assert!(!ui.key(
+                        &mut session,
+                        KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL),
+                    ));
+                    ui.observe(&session);
+                    assert_eq!(session.state().selected_index, expected);
+                    assert_eq!(session.state().settings, settings);
+                    assert_eq!(session.state().generation, generation);
+                    assert_eq!(fields(&ui), before);
+                    assert_eq!(ui.focus, focus);
                 }
             }
         }
@@ -1538,19 +1603,19 @@ mod tests {
         let mut session = SearchSession::open(root.path()).unwrap();
         settled(&mut session);
         let mut ui = Workbench::new(&session);
-        ui.input_mode = InputMode::Normal;
+        ui.focus = Focus::Results;
         for modifiers in [
             KeyModifiers::CONTROL,
             KeyModifiers::SHIFT,
             KeyModifiers::ALT,
         ] {
-            for code in [KeyCode::Left, KeyCode::Right] {
+            for code in [KeyCode::Left, KeyCode::Right, KeyCode::Up, KeyCode::Down] {
                 ui.key(&mut session, KeyEvent::new(code, modifiers));
                 assert!(!session.state().scope_loading);
                 assert_eq!(session.state().settings.scope, root.path());
             }
         }
-        ui.input_mode = InputMode::Insert;
+        ui.focus = Focus::Query;
         ui.query.set("abc".into());
         ui.key(
             &mut session,
@@ -1573,8 +1638,8 @@ mod tests {
         session.command(Command::ApplyScope("child".into()));
         settled(&mut session);
         let mut ui = Workbench::new(&session);
-        for input_mode in [InputMode::Normal, InputMode::Insert] {
-            ui.input_mode = input_mode;
+        for focus in [Focus::Results, Focus::Query] {
+            ui.focus = focus;
             ui.query.set("one two".into());
             let settings = session.state().settings.clone();
             let generation = session.state().generation;
@@ -1594,7 +1659,7 @@ mod tests {
                 assert_eq!(ui.query.cursor_byte(), 7);
                 assert_eq!(session.state().settings, settings);
                 assert_eq!(session.state().generation, generation);
-                assert!(ui.input_mode == input_mode);
+                assert_eq!(ui.focus, focus);
             }
         }
         ui.leader = true;
@@ -1656,15 +1721,15 @@ mod tests {
         settled(&mut session);
         let mut ui = Workbench::new(&session);
 
-        // Ctrl-Y opens copy menu in both Insert and Normal modes; Alt is ignored; Ctrl-C quits.
-        for mode in [InputMode::Insert, InputMode::Normal] {
-            ui.input_mode = mode;
+        // Ctrl-Y opens copy menu in both Results and edit fields; Alt is ignored; Esc preserves focus.
+        for focus in [Focus::Query, Focus::Results] {
+            ui.focus = focus;
             assert!(!ui.key(
                 &mut session,
                 KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
             ));
             assert!(ui.copy_menu);
-            assert!(ui.input_mode == mode);
+            assert_eq!(ui.focus, focus);
             assert!(!ui.key(
                 &mut session,
                 KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT),
@@ -1675,7 +1740,7 @@ mod tests {
                 KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)
             ));
             assert!(!ui.copy_menu);
-            assert!(ui.input_mode == mode);
+            assert_eq!(ui.focus, focus);
         }
 
         // p, Enter, and second Ctrl-Y copy the file path.
@@ -1774,5 +1839,130 @@ mod tests {
         assert_eq!(tail_text("a/👨‍👩‍👧‍👦/b", 4), "…/b");
         assert_eq!(clip_width("fuzzy file path", 10), "fuzzy file");
         assert_eq!(clip_width("한글테스트", 5), "한글");
+    }
+
+    #[test]
+    fn navigate_first_mode_switching_and_vertical_field_traversal() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::write(sub.join("item.rs"), "needle\n").unwrap();
+        let mut session = SearchSession::open(root.path()).unwrap();
+        settled(&mut session);
+        let mut ui = Workbench::new(&session);
+        assert_eq!(ui.focus, Focus::Results);
+
+        // 1-key 'c' enters Contents and focuses Query immediately.
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Contents);
+        assert_eq!(ui.focus, Focus::Query);
+
+        // Down steps Query -> Include -> Exclude -> Results; Up reverses within fields.
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        assert_eq!(ui.focus, Focus::Include);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        assert_eq!(ui.focus, Focus::Exclude);
+        ui.key(&mut session, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(ui.focus, Focus::Include);
+        ui.key(&mut session, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        assert_eq!(ui.focus, Focus::Query);
+
+        // Tab / Shift-Tab / F1-F3 switch search modes without leaving edit focus.
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Files);
+        assert_eq!(ui.focus, Focus::Query);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Contents);
+        assert_eq!(ui.focus, Focus::Query);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Directories);
+        assert_eq!(ui.focus, Focus::Query);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Files);
+        assert_eq!(ui.focus, Focus::Query);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Contents);
+        assert_eq!(ui.focus, Focus::Query);
+
+        // Ctrl-R toggles Regex while editing.
+        assert!(!session.state().settings.regex);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL),
+        );
+        assert!(session.state().settings.regex);
+
+        // Stepping down from Exclude reaches Results; 'd' stays in Results for yazi navigation.
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        assert_eq!(ui.focus, Focus::Results);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE),
+        );
+        assert_eq!(session.state().settings.mode, SearchMode::Directories);
+        assert_eq!(ui.focus, Focus::Results);
+        settled(&mut session);
+
+        // Right/'l' enters directory, Left/'h' exits & selects it, Backspace goes Back, ']' Forward.
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+        );
+        settled(&mut session);
+        assert_eq!(session.state().settings.scope, sub);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE),
+        );
+        settled(&mut session);
+        assert_eq!(session.state().settings.scope, root.path());
+        assert_eq!(session.state().selected().unwrap().path, sub);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        );
+        settled(&mut session);
+        assert_eq!(session.state().settings.scope, sub);
+        ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE),
+        );
+        settled(&mut session);
+        assert_eq!(session.state().settings.scope, root.path());
     }
 }

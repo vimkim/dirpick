@@ -31,7 +31,7 @@ impl VisibilityPolicy {
     /// Include filters affect candidates, never traversal into their parents.
     pub fn walker(&self, root: &Path, cancel: Cancellation) -> ignore::WalkBuilder {
         let mut builder = ignore::WalkBuilder::new(root);
-        builder.follow_links(false).hidden(false);
+        builder.follow_links(true).hidden(false);
         // The ignore walker does not call filter_entry for its root. An
         // explicitly selected metadata scope must not expose its descendants.
         if self
@@ -55,7 +55,6 @@ impl VisibilityPolicy {
                 && entry.file_name() != ".git"
                 && (entry.depth() == 0
                     || ((policy.hidden || !entry.file_name().to_string_lossy().starts_with('.'))
-                        && !entry.file_type().is_some_and(|kind| kind.is_symlink())
                         && !policy.filters.excludes(
                             &entry
                                 .path()
@@ -113,6 +112,34 @@ impl PathFilters {
             .as_ref()
             .is_some_and(|pattern| pattern.is_match(relative))
     }
+}
+
+fn is_symlink_loop(error: &ignore::Error) -> bool {
+    match error {
+        ignore::Error::Loop { .. } => true,
+        ignore::Error::WithLineNumber { err, .. }
+        | ignore::Error::WithPath { err, .. }
+        | ignore::Error::WithDepth { err, .. } => is_symlink_loop(err),
+        ignore::Error::Partial(errors) => !errors.is_empty() && errors.iter().all(is_symlink_loop),
+        _ => false,
+    }
+}
+
+fn is_broken_symlink(error: &ignore::Error) -> bool {
+    match error {
+        ignore::Error::WithPath { path, err } => {
+            matches!(err.as_ref(), ignore::Error::Io(io_err) if io_err.kind() == std::io::ErrorKind::NotFound)
+                && path
+                    .symlink_metadata()
+                    .is_ok_and(|meta| meta.file_type().is_symlink())
+        }
+        ignore::Error::WithDepth { err, .. } => is_broken_symlink(err),
+        _ => false,
+    }
+}
+
+pub(crate) fn is_ignored_walk_error(error: &ignore::Error) -> bool {
+    is_symlink_loop(error) || is_broken_symlink(error)
 }
 
 fn compile(pattern: &str) -> Result<Regex, String> {

@@ -31,14 +31,13 @@ with tempfile.TemporaryDirectory(prefix="dirpick-dirs-") as root:
         wait_for, send = picker.wait, picker.send
         try:
             wait_for("dirpick")
-            send(b"\x1b", " NORMAL ")
             send(b" d", "[d Directories]")  # Space d
             if columns < 100:
                 send(b" p", "visible-child.txt")  # Space p preview
             wait_for("nested-child/")
             wait_for("visible-child.txt")
-            send(b"idestination", "Dir    destination")
-            send(b"\x1b", " NORMAL ")
+            send(b"/destination", "Dir    destination")
+            send(b"\x1b", " NAV ")
             wait_for("Scanning", absent=True)
             wait_for("nested-child/")
             send(b"\r", "[Custom]")

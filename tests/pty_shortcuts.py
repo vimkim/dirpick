@@ -19,33 +19,29 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
         try:
             picker.wait("[f Files]")
             header = picker.screen.text().splitlines()[0]
-            for label in ("f Files", "d Directories", "c Contents", "Esc Normal mode"):
+            for label in ("f Files", "d Directories", "c Contents", "Space Shortcuts"):
                 assert label in header, header
-            picker.wait(" INSERT ")
-            picker.send("two words", "File   two words")  # Startup accepts text immediately.
-            picker.send(b"\x15", "File   two words", absent=True)
-            picker.send(b"\x1b", " NORMAL ")
-            picker.wait("Space Shortcuts")
+            picker.wait(" NAV ")
             picker.wait("q Quit")
-            picker.send("x", "File   x", absent=True)  # Normal typing cannot edit fields.
+            picker.send("z", "File   z", absent=True)  # Unbound NAV keys cannot edit fields.
             picker.send(" ", "Space → Shortcuts")
             for label in ("Files", "Directories", "Contents", "Content regex",
                           "Project / CWD", "Hidden paths", "Ignored paths",
-                          "Results / Preview", "Copy menu", "Help & full feedback",
-                          "Parent directory", "Previous scope & search",
-                          "Quit", "Edit Query", "Esc cancel"):
+                          "Results / Preview", "Forward scope", "Copy menu",
+                          "Help & full feedback", "Parent directory",
+                          "Previous scope & search", "Quit", "Edit Query", "Esc cancel"):
                 picker.wait(label)
-            picker.send("x", "Space → Shortcuts")  # Unknown keys cannot edit fields.
+            picker.send("z", "Space → Shortcuts")  # Unknown keys cannot edit fields.
             picker.send(b"\x1b", "Space → Shortcuts", absent=True)
-            picker.wait("File   x", absent=True)
-            picker.send(b"\x1b", " NORMAL ")  # Esc in Normal never quits.
-            picker.send("i", " INSERT ")
-            picker.send("two words", "File   two words")  # Ordinary spaces in Insert.
+            picker.wait("File   z", absent=True)
+            picker.send(b"\x1b", " NAV ")  # Esc in NAV never quits.
+            picker.send("/", " EDIT ")
+            picker.send("two words", "File   two words")  # Ordinary spaces in EDIT.
             picker.wait("Space → Shortcuts", absent=True)
             picker.send("q jk /?", "File   two wordsq jk /?")  # Commands are literal text.
             picker.send(b"\x15two words", "File   two words")
             picker.wait("Scanning", absent=True)
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
 
             def copied_path():
                 picker.send(b"\x19\x19", "payload sent")
@@ -60,32 +56,32 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             picker.wait("File   two words")
             picker.send(" c", "[c Contents]")
             picker.wait("Text   two words")
+            picker.send(b"\x1b", " NAV ")
             picker.send(" r", "Regex:on")
             picker.send(" r", "Regex:off")
             picker.send(" d", "[d Directories]")
             picker.send(" f", "[f Files]")
-            picker.send("\titwo words", "Path + two words")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
+            picker.send("+two words", "Path + two words")
+            picker.send(b"\x1b", " NAV ")
             picker.send(" h", "Hidden:on")  # Focused fields survive a mode change.
             picker.wait("Path + two words")
             picker.send(" i", "Ignored:on")
-            picker.send("\tiskip me", "Path - skip me")
-            picker.send(b"\x1b", " NORMAL ")
-            picker.send("/", " INSERT ")  # / focuses Query from another field.
+            picker.send("-skip me", "Path - skip me")
+            picker.send(b"\x1b", " NAV ")
+            picker.send("/", " EDIT ")  # / focuses Query from NAV.
             picker.send(b"\x15two words", "File   two words")
             picker.wait("Path - skip me")
             picker.send("\x0c\x15scope with spaces", "Scope scope with spaces")
             picker.wait("Enter Apply Scope")  # Keep the hint complete at 70 columns.
-            picker.send(b"\x1b", " NORMAL ")
-            picker.wait("Enter Apply Scope")
+            picker.send(b"\x1b", " NAV ")
             picker.wait("q Quit")
-            picker.send("i", " INSERT ")
+            picker.send("\x0c", " EDIT ")
             picker.send("\r", "[Custom]")
-            picker.wait("> File  ")
+            picker.wait(" NAV ")
             picker.wait("two words.rs")
             picker.wait("Path + two words")
             picker.wait("Path - skip me")
-            picker.send(b"\x1b", " NORMAL ")
             picker.send(" ", "Space → Shortcuts")
             for width, height in [(60, 12), (120, 32), (columns, rows)]:
                 picker.resize(width, height)
@@ -94,9 +90,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             picker.send("?", "Keyboard help")
             picker.send(b"\x1b", "Keyboard help", absent=True)
             picker.wait("Path + two words")
-            picker.send(" /", " INSERT ")  # The guide also offers Query editing.
+            picker.send(" /", " EDIT ")  # The guide also offers Query editing.
             picker.send("two words", "File   two words")
-            picker.send(b"\x1b", " NORMAL ")
+            picker.send(b"\x1b", " NAV ")
             if columns == 70:
                 picker.send(" ", "Space → Shortcuts")
                 picker.send(b"\x03")  # Ctrl-C exits from the guide too.

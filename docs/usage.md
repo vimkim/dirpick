@@ -21,26 +21,29 @@ that could have matching descendants. An invalid pattern marks its field, explai
 the error, and clears stale results until you fix the pattern. Validation also
 applies to empty queries and directories.
 
-In Normal mode (press `Esc`), `f` selects Files and `d` selects Directories.
-`Space f` and `Space d` also work. Both use the same fuzzy path queries, filters,
-Hidden, and Ignored settings. Directory previews list immediate children using
-the active search scope's relative-path filters and visibility rules. Enter on
-a directory browses into it and clears only Query. Left, `H`, or `Space u` in Normal
-browses to the parent of the current search scope, clearing only Query and keeping
-the search mode, filters, and toggles. At filesystem root, it shows “Already at root.”
-In Normal, Right browses one directory toward the selected result. A selected
-`aaa/bbb/ccc.txt` becomes `bbb/ccc.txt` under scope `aaa` and stays selected.
-Query clears to reveal other eligible files. Right on a direct file does nothing.
-`Space b` in Normal restores the prior mode, scope, settings, selection, and
-preview position when available.
+In Navigate (`NAV`) mode (the startup state), `d` selects Directories for yazi-style
+browsing, while `f` and `c` switch to Files or Contents and immediately focus Query
+for typing. `Tab`/`Shift-Tab` and `F1`/`F2`/`F3` switch modes anywhere without
+disturbing your focus. When Query and `Path +` are both empty, Directories mode lists
+only immediate subdirectories (depth 1); typing a Query or `Path +` switches to
+recursive directory matching. Directory previews list immediate children using the
+active search scope's relative-path filters and visibility rules. Enter on a directory
+browses into it and clears only Query. Left, `h`, `H`, or `Space u` in `NAV` browses
+to the parent of the current search scope, clearing only Query and automatically
+re-selecting the exited directory so Right/`l` can re-enter it immediately. At
+filesystem root, it shows “Already at root.” Right or `l` in `NAV` browses one
+directory toward the selected result. `Backspace`, `u`, `[`, or `Space b` in `NAV`
+restores the prior mode, scope, settings, selection, and preview position; `]` or
+`Space n` steps Forward again until a new scope change occurs.
 
-`c` or `Space c` in Normal selects Contents mode: the `Text` query matches literal
-text on individual lines by default. `Space r` toggles Regex. Queries use smart case
-in both settings. `Path +` and `Path -` filters keep their independent regex and
-case rules. An empty content query shows guidance without scanning. Dirpick groups
-matching lines by file with 1-based line numbers. Source previews show every matching
-span and begin near the selected line. Mode changes keep Query (`File`/`Dir`/`Text`),
-`Path +`, `Path -`, scope, Regex, Hidden, and Ignored.
+`c` in `NAV` (or `F3` / `Tab` / `Space c`) selects Contents mode: the `Text` query
+matches literal text on individual lines by default. `Ctrl-R` (anywhere) or `Space r`
+toggles Regex. Queries use smart case in both settings. `Path +` and `Path -` filters
+keep their independent regex and case rules. An empty content query shows guidance
+without scanning. Dirpick groups matching lines by file with 1-based line numbers.
+Source previews show every matching span and begin near the selected line. Mode
+changes keep Query (`File`/`Dir`/`Text`), `Path +`, `Path -`, scope, Regex, Hidden,
+and Ignored.
 
 Enter opens the selected file at line one, or a content result at its exact
 line. Dirpick resolves VISUAL, then EDITOR, then nvim, parsing quoted executable
@@ -56,61 +59,66 @@ Directory browsing and Nushell integration follow the
 
 ## Keys
 
-Dirpick starts in **Insert** mode with Query focused, so you can type immediately,
-including spaces. **Esc** returns to Normal. In Normal, press **i** to edit the
-focused field, or **/** to focus and edit Query. The footer shows a colored
-**NORMAL** or **INSERT** badge and the keys available in that mode. Esc also closes
-the guide or help; it never quits the application. Use **q** in Normal or **Ctrl-C**
-to quit.
+Dirpick starts in **Navigate (`NAV`)** mode with Results focused, so arrows and
+`hjkl` move through results and directories immediately. Press **f** or **c** to
+switch to Files or Contents and start typing right away, **d** for yazi-style
+Directories navigation, or **/** (`+`/`i`, `-`/`x`, `Ctrl-L`) to edit a specific
+field. **Esc** returns to `NAV` (or closes help/popups) and never quits. Use **q** in
+`NAV` or **Ctrl-C** to quit.
 
-In Normal, press **Space** to open the shortcut guide, then a listed key to act.
+In `NAV`, press **Space** to open the shortcut guide, then a listed key to act.
 The header always shows Files, Directories, and Contents with their shortcut
-letters; the active search mode has a colored badge and brackets. Green marks
-Files, blue Directories, and peach Contents. Focused fields have a contrasting
-background, search and result borders follow the search mode color, and enabled
-traversal toggles light up. An unrecognized key leaves the guide open.
+letters and `Tab` hint; the active search mode has a colored badge and brackets.
+Green marks Files, blue Directories, and peach Contents. Focused fields and borders
+highlight in the mode color, and enabled traversal toggles light up. An
+unrecognized key leaves the guide open.
 
-Input mode (Normal or Insert) and search mode (Files, Directories, or Contents)
-are independent. Changing fields with Tab keeps the current input mode.
+Within `EDIT` fields, **↓** / **↑** step vertically through Query, `Path +`, `Path -`,
+and back down into `NAV` (Results). **Tab** / **Shift-Tab** and **F1** / **F2** / **F3**
+switch search modes from anywhere while keeping your edit focus.
 
 | Mode | Key | Effect |
 | --- | --- | --- |
-| Normal | i | Enter Insert to edit the focused field |
-| Normal | / or Space / | Focus Query and enter Insert |
-| Normal | Space | Open the shortcut guide |
-| Normal | q or Space q | Quit |
-| Normal | j / k | Select the next / previous result |
-| Normal | f / d / c or Space f / Space d / Space c | Select Files / Directories / Contents |
-| Normal | Left, H, or Space u | Browse to the parent directory and clear only Query |
-| Normal | Right | Browse one directory toward the selected result and clear Query |
-| Normal | Space b | Restore the previous scope, fields, toggles, selection, and preview position |
-| Normal | Space r | Toggle content Regex and retain it when changing search modes |
-| Normal | Space s | Switch Project / launch CWD, retaining the query |
-| Normal | Space h | Reveal / hide dotfiles and dot directories |
-| Normal | Space i | Bypass / respect ignore rules |
-| Normal | Space p | Switch Results / Preview below 100 columns |
-| Normal | Space y | Open the Copy menu (`p` Path, `l` Path:line, `d` Directory) |
-| Normal | Space ? | Show keyboard help and full feedback |
-| Insert | Text, including Space | Edit the focused field |
-| Insert | Ctrl-U | Clear the focused field |
-| Insert | Ctrl-W | Delete the previous whitespace-delimited word and any trailing whitespace |
-| Insert | Ctrl-A / Ctrl-E | Move to the start / end of the field |
-| Insert | Ctrl-B | Move left by one character |
-| Insert | Ctrl-H / Ctrl-D | Delete the character before / after the cursor |
-| Insert | Ctrl-K | Delete from the cursor to the end of the field |
-| Insert | Ctrl-Left / Ctrl-Right | Move to the previous / next word |
-| Insert | Ctrl-Delete | Delete through the start of the next word |
-| Insert | Left / Right / Home / End | Move the field cursor |
-| Either | Esc | Return to Normal, or close the shortcut guide or help |
+| NAV | ↑ / ↓ or j / k | Select the previous / next result |
+| NAV | ← / → or h / l | Browse to parent (auto-selects exited dir) / into selected dir |
+| NAV | Backspace / u / [ | Go Back to the previous scope, settings, and selection |
+| NAV | ] | Go Forward to the undone scope |
+| NAV | f / c | Switch to Files / Contents and enter Query |
+| NAV | d | Switch to Directories navigation |
+| NAV | / or Space / | Focus Query and enter `EDIT` |
+| NAV | + / i and - / x | Focus `Path +` and `Path -` and enter `EDIT` |
+| NAV | y or Space y | Open the Copy menu (`p` Path, `l` Path:line, `d` Directory) |
+| NAV | Space | Open the shortcut guide |
+| NAV | ? or Space ? | Show keyboard help and full feedback |
+| NAV | q or Space q | Quit |
+| Space | r | Toggle content Regex |
+| Space | s | Switch Project / launch CWD, retaining the query |
+| Space | h / i | Reveal/hide Hidden paths / bypass/respect Ignored rules |
+| Space | p | Switch Results / Preview below 100 columns |
+| Space | b / n | Back / Forward in scope history |
+| EDIT | Text, including Space | Edit the focused field |
+| EDIT | ↓ / ↑ | Step vertically between Query, `Path +`, `Path -`, and `NAV` (`Scope` ↓ returns to `NAV`) |
+| EDIT | Ctrl-U | Clear the focused field |
+| EDIT | Ctrl-W | Delete the previous whitespace-delimited word and any trailing whitespace |
+| EDIT | Ctrl-A / Ctrl-E | Move to the start / end of the field |
+| EDIT | Ctrl-B | Move left by one character |
+| EDIT | Ctrl-H / Ctrl-D | Delete the character before / after the cursor |
+| EDIT | Ctrl-K | Delete from the cursor to the end of the field |
+| EDIT | Ctrl-Left / Ctrl-Right | Move to the previous / next word |
+| EDIT | Ctrl-Delete | Delete through the start of the next word |
+| EDIT | Left / Right / Home / End | Move the field cursor |
+| Either | Esc | Return to `NAV`, or close the shortcut guide, Copy menu, or help |
+| Either | Tab / Shift-Tab | Cycle Files, Directories, and Contents without leaving `EDIT` |
+| Either | F1 / F2 / F3 | Select Files / Directories / Contents without leaving `EDIT` |
+| Either | Ctrl-R | Toggle content Regex |
 | Either | Enter | Open the selected file or content line in the configured editor |
 | Either | Enter on a directory | Browse inside Dirpick and clear only Query |
-| Either | Enter in Scope | Apply a directory and clear only Query |
+| Either | Enter in Scope | Apply a directory, clear only Query, and return to `NAV` |
 | Either | Ctrl-G | cd & exit for a directory through the Nushell wrapper |
-| Either | Ctrl-P / Ctrl-N or Up / Down | Select the previous / next result without changing the focused field or input mode |
+| Either | Ctrl-P / Ctrl-N | Select the previous / next result from anywhere |
 | Either | PageUp / PageDown | Scroll the preview independently |
 | Either | Ctrl-Y | Open the Copy menu (`p`/`Enter`/`Ctrl-Y` Path, `l` Path:line in Contents, `d` Directory, `Esc` cancel) |
-| Either | Tab / Shift-Tab | Cycle Query (`File`/`Dir`/`Text`), `Path +`, `Path -`, and `Scope` |
-| Either | Ctrl-F / Ctrl-L | Focus Query / Scope and enter Insert |
+| Either | Ctrl-F / Ctrl-L | Focus Query / Scope and enter `EDIT` |
 | Either | Ctrl-C | Quit |
 
 Relative scope paths resolve against the active scope. Invalid paths retain the
@@ -162,9 +170,10 @@ Traversal respects `.gitignore`, `.ignore`, `.rgignore`, and Git exclude rules,
 including parent rules for nested CWD and Custom scopes. Hidden and Ignored are
 independent: ignore-file whitelists cannot reveal dot entries while Hidden is off.
 Explicit path filters apply with either toggle enabled. Traversal always excludes
-`.git` files and directories and skips symlink entries, including cycles. A scope
-explicitly selected through a symlink resolves to its target. Permission failures
-and vanished paths count as scan errors and show the first affected path.
+`.git` files and directories and follows symlinks to files and directories while
+silently skipping symlink loops and dangling links. A scope explicitly selected
+through a symlink resolves to its target. Permission failures and vanished paths
+count as scan errors and show the first affected path.
 Binary and invalid UTF-8 files remain searchable, with a preview status instead
 of source text.
 Previews support files up to 2 MiB. Each preview window contains at most 200 lines

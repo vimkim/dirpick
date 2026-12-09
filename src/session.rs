@@ -168,6 +168,7 @@ pub enum Command {
     Parent,
     BrowseSelected,
     Back,
+    Forward,
     CopyPath,
     CopyLocation,
     CopyDirectory,
@@ -216,11 +217,18 @@ struct HistoryEntry {
     target: Option<SelectionTarget>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RestoreKind {
+    Exact,
+    ParentChild,
+}
+
 struct SelectionTarget {
     path: PathBuf,
     line: usize,
     top: usize,
     following_selection: bool,
+    kind: RestoreKind,
 }
 
 pub struct SearchSession {
@@ -234,6 +242,7 @@ pub struct SearchSession {
     scope_id: u64,
     pending_scope_target: Option<SelectionTarget>,
     history: Vec<HistoryEntry>,
+    future: Vec<HistoryEntry>,
     restore: Option<SelectionTarget>,
     preview_rows: usize,
     preview_follows_selection: bool,
@@ -323,6 +332,7 @@ impl SearchSession {
             }),
             pending_scope_target: None,
             history: Vec::new(),
+            future: Vec::new(),
             restore: None,
             preview_rows: 20,
             preview_follows_selection: true,
@@ -430,8 +440,18 @@ impl SearchSession {
                 self.change_scope(scope, preset, false);
             }
             Command::Parent => {
-                if let Some(parent) = self.state.settings.scope.parent() {
-                    self.command(Command::ApplyScope(parent.to_path_buf()));
+                let previous = self.state.settings.scope.clone();
+                if let Some(parent) = previous.parent().map(Path::to_path_buf) {
+                    self.request_scope(
+                        parent,
+                        Some(SelectionTarget {
+                            path: previous,
+                            line: 1,
+                            top: 0,
+                            following_selection: true,
+                            kind: RestoreKind::ParentChild,
+                        }),
+                    );
                 } else {
                     self.state.message = "Already at root".into();
                 }
@@ -441,14 +461,21 @@ impl SearchSession {
             Command::Back => {
                 self.cancel_scope();
                 if let Some(previous) = self.history.pop() {
-                    let target = previous.target;
-                    self.state.settings = previous.settings;
-                    self.state.preset = previous.preset;
-                    self.refresh();
-                    self.restore = target;
-                    self.state.message = "Previous scope and search restored".into();
+                    let current = self.snapshot();
+                    self.future.push(current);
+                    self.restore_entry(previous, "Previous scope and search restored");
                 } else {
                     self.state.message = "No earlier scope".into();
+                }
+            }
+            Command::Forward => {
+                self.cancel_scope();
+                if let Some(next) = self.future.pop() {
+                    let current = self.snapshot();
+                    self.history.push(current);
+                    self.restore_entry(next, "Next scope and search restored");
+                } else {
+                    self.state.message = "No newer scope".into();
                 }
             }
             Command::SetQuery(query) => {
@@ -609,19 +636,35 @@ impl SearchSession {
                     .selected()
                     .map(|row| (row.path.clone(), row.line));
                 self.state.results = rows;
-                let target = self
-                    .restore
-                    .as_ref()
-                    .map(|target| (target.path.clone(), target.line))
-                    .or(selected.clone());
-                self.state.selected_index = target
-                    .and_then(|(path, line)| {
-                        self.state
-                            .results
-                            .iter()
-                            .position(|row| row.path == path && row.line == line)
-                    })
-                    .unwrap_or(0);
+                self.state.selected_index = match self.restore.as_ref() {
+                    Some(target) if target.kind == RestoreKind::ParentChild => self
+                        .state
+                        .results
+                        .iter()
+                        .position(|row| row.path == target.path)
+                        .or_else(|| {
+                            self.state
+                                .results
+                                .iter()
+                                .position(|row| row.path.starts_with(&target.path))
+                        })
+                        .unwrap_or(0),
+                    Some(target) => self
+                        .state
+                        .results
+                        .iter()
+                        .position(|row| row.path == target.path && row.line == target.line)
+                        .unwrap_or(0),
+                    None => selected
+                        .as_ref()
+                        .and_then(|(path, line)| {
+                            self.state
+                                .results
+                                .iter()
+                                .position(|row| row.path == *path && row.line == *line)
+                        })
+                        .unwrap_or(0),
+                };
                 self.state.visited = visited;
                 self.state.matched = matched;
                 self.state.errors = errors;
@@ -640,9 +683,10 @@ impl SearchSession {
                         .restore
                         .as_ref()
                         .filter(|target| {
-                            self.state.selected().is_some_and(|row| {
-                                row.path == target.path && row.line == target.line
-                            })
+                            target.kind == RestoreKind::Exact
+                                && self.state.selected().is_some_and(|row| {
+                                    row.path == target.path && row.line == target.line
+                                })
                         })
                         .map(|target| (target.top, target.following_selection));
                     let (top, following) =
@@ -653,6 +697,7 @@ impl SearchSession {
                 }
                 if done
                     && let Some(target) = self.restore.take()
+                    && target.kind == RestoreKind::Exact
                     && !self
                         .state
                         .results
@@ -743,7 +788,22 @@ impl SearchSession {
             line: row.line,
             top: self.state.preview.top,
             following_selection: self.preview_follows_selection,
+            kind: RestoreKind::Exact,
         })
+    }
+    fn snapshot(&self) -> HistoryEntry {
+        HistoryEntry {
+            settings: self.state.settings.clone(),
+            preset: self.state.preset,
+            target: self.selection_target(),
+        }
+    }
+    fn restore_entry(&mut self, entry: HistoryEntry, message: &str) {
+        self.state.settings = entry.settings;
+        self.state.preset = entry.preset;
+        self.refresh();
+        self.restore = entry.target;
+        self.state.message = message.into();
     }
     fn browse_selected(&mut self) {
         let Some(row) = self.state.selected() else {
@@ -776,21 +836,19 @@ impl SearchSession {
     }
     fn change_scope(&mut self, scope: PathBuf, preset: ScopePreset, clear_query: bool) {
         self.cancel_scope();
+        self.future.clear();
         // History stores user state, not retained result batches.
-        self.history.push(HistoryEntry {
-            settings: self.state.settings.clone(),
-            preset: self.state.preset,
-            target: self.selection_target(),
-        });
+        let current = self.snapshot();
+        self.history.push(current);
         self.state.settings.scope = scope;
         self.state.preset = preset;
         if clear_query {
             self.state.settings.query.clear();
         }
         self.state.message = if clear_query {
-            "Scope changed · query cleared · Space b goes Back"
+            "Scope changed · query cleared · Backspace/u Back"
         } else {
-            "Scope changed · query kept · Space b goes Back"
+            "Scope changed · query kept · Backspace/u Back"
         }
         .into();
         self.refresh();

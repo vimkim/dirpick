@@ -6,9 +6,11 @@ terminal. These terms describe its search interaction.
 ## Language
 
 **Input mode**:
-The keyboard interaction state: Normal invokes shortcuts and navigates results;
-Insert edits the focused Query, Include filter, Exclude filter, or Search scope
-field. Input mode is independent of Search mode.
+The keyboard interaction state determined by focus: Navigate (`NAV`) browses
+results and directories with single-key shortcuts and arrow keys; Edit (`EDIT`)
+edits the focused Query (`File`/`Dir`/`Text`), `Path +` (Include), `Path -`
+(Exclude), or `Scope` field. Mode switching (`Tab` / `F1`–`F3`) preserves edit
+focus.
 
 **Search mode**:
 The kind of candidate sought by a search: Files, Directories, or Contents.

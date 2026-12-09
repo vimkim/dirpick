@@ -43,10 +43,15 @@ impl<'a> SearchTraversal<'a> {
         tx: &'a SyncSender<SearchEvent>,
         cancel: &'a Cancellation,
     ) -> Self {
+        let mut builder = policy.walker(&request.settings.scope, cancel.clone());
+        if request.settings.mode == SearchMode::Directories
+            && request.settings.query.trim().is_empty()
+            && request.settings.include.is_empty()
+        {
+            builder.max_depth(Some(1));
+        }
         Self {
-            walk: policy
-                .walker(&request.settings.scope, cancel.clone())
-                .build(),
+            walk: builder.build(),
             request,
             policy,
             generation,
@@ -83,11 +88,15 @@ impl<'a> SearchTraversal<'a> {
             let entry = match self.walk.next()? {
                 Ok(entry) => entry,
                 Err(error) => {
-                    self.error(error);
+                    if !crate::traversal::is_ignored_walk_error(&error) {
+                        self.error(error);
+                    }
                     continue;
                 }
             };
-            if let Some(error) = entry.error() {
+            if let Some(error) = entry.error()
+                && !crate::traversal::is_ignored_walk_error(error)
+            {
                 self.error(error);
             }
             if entry.depth() == 0 {
