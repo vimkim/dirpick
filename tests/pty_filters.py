@@ -17,24 +17,24 @@ with tempfile.TemporaryDirectory(prefix="dirpick-filters-") as root:
         picker = Picker(binary, root, columns, rows, environment={"NO_COLOR": "1"})
         wait_for, send = picker.wait, picker.send
         try:
-            wait_for("Include")
-            wait_for("Exclude")
+            wait_for("Path +")
+            wait_for("Path -")
             wait_for("Hidden:off")
             wait_for("Ignored:off")
             wait_for("kept.rs")
-            send(b"\t[", "Invalid include regex")
+            send(b"\t[", "Invalid Path + regex")
             wait_for("kept.rs", absent=True)
             send(b"\x15\\.rs$", "kept.rs")
             send(b"\tkept", "No matching files")
-            send(b"\x15[", "Invalid exclude regex")
+            send(b"\x15[", "Invalid Path - regex")
             send(b"\x15", "kept.rs")
-            # Shift-Tab returns from Exclude to Include; clearing Include reveals notes.
+            # Shift-Tab returns from Path - to Path +; clearing Path + reveals notes.
             send(b"\x1b[Z\x15", "notes.txt")
             send(b"\x1b[Zno-such", "No matching files")
             send(b"\x15", "kept.rs")
-            # Query -> Include -> Exclude -> Scope, then reverse the whole cycle.
+            # File -> Path + -> Path - -> Scope, then reverse the whole cycle.
             send(b"\t\t\t", "> Scope")
-            send(b"\x1b[Z\x1b[Z\x1b[Z", "> Query")
+            send(b"\x1b[Z\x1b[Z\x1b[Z", "> File  ")
             send(b"\x1b", " NORMAL ")
             send(b" h", "Hidden:on")  # Space h
             wait_for(".secret.rs")

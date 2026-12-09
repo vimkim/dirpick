@@ -11,6 +11,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     CopyPath { path: PathBuf },
+    CopyLocation { path: PathBuf, line: usize },
     OpenEditor { path: PathBuf, line: usize },
     ChangeDirectory { path: PathBuf },
 }
@@ -49,22 +50,29 @@ impl Action {
                 io::ErrorKind::InvalidInput,
                 "Editor actions require terminal handoff",
             )),
-            Self::CopyPath { path } => {
-                let text = path
-                    .to_str()
-                    .filter(|_| path.is_absolute())
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "OSC 52 requires an absolute UTF-8 path",
-                        )
-                    })?;
-                let encoded = STANDARD.encode(text.as_bytes());
-                write!(terminal, "\x1b]52;c;{encoded}\x07")?;
-                terminal.flush()
+            Self::CopyPath { path } => write_osc52(terminal, absolute_utf8(path)?.as_bytes()),
+            Self::CopyLocation { path, line } => {
+                let text = absolute_utf8(path)?;
+                let payload = format!("{text}:{}", (*line).max(1));
+                write_osc52(terminal, payload.as_bytes())
             }
         }
     }
+}
+
+fn absolute_utf8(path: &Path) -> io::Result<&str> {
+    path.to_str().filter(|_| path.is_absolute()).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "OSC 52 requires an absolute UTF-8 path",
+        )
+    })
+}
+
+fn write_osc52(terminal: &mut impl Write, payload: &[u8]) -> io::Result<()> {
+    let encoded = STANDARD.encode(payload);
+    write!(terminal, "\x1b]52;c;{encoded}\x07")?;
+    terminal.flush()
 }
 
 /// A parsed editor invocation: every argument remains literal process data.

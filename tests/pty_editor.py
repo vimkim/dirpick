@@ -69,7 +69,7 @@ sys.exit(7 if os.environ['EDITOR_TEST_MODE'] in ('exit', 'raw') else 0)
                 # Matching rows are grouped beneath the file, then selected by line.
                 send(b"\x1b[B", "needle 260")
                 send(b"\x1b[6~", paged_context)
-                send(b"\x06\t\\.rs$", "Include \\.rs$")
+                send(b"\x06\t\\.rs$", "Path + \\.rs$")
                 # Effective settings select the first row; select the second again.
                 wait_for("needle 251")
                 send(b"\x1b[B", "needle 260")
@@ -101,8 +101,8 @@ sys.exit(7 if os.environ['EDITOR_TEST_MODE'] in ('exit', 'raw') else 0)
             os.write(master, b"\x1b")
             wait_for("Keyboard help", absent=True)
             if mode not in ("files", "generic"):
-                wait_for("Query needle")
-                wait_for("Include \\.rs$")
+                wait_for("Text   needle")
+                wait_for("Path + \\.rs$")
                 wait_for(paged_context)
             assert not termios.tcgetattr(master)[3] & termios.ICANON, "Picker did not reacquire raw mode"
             picker.send(b"\x03")

@@ -37,16 +37,16 @@ with tempfile.TemporaryDirectory(prefix="dirpick-dirs-") as root:
                 send(b" p", "visible-child.txt")  # Space p preview
             wait_for("nested-child/")
             wait_for("visible-child.txt")
-            send(b"idestination", "Query destination")
+            send(b"idestination", "Dir    destination")
             send(b"\x1b", " NORMAL ")
             wait_for("Scanning", absent=True)
             wait_for("nested-child/")
             send(b"\r", "[Custom]")
-            wait_for("Query destination", absent=True)
+            wait_for("Dir    destination", absent=True)
             if columns < 100:
                 send(b" p", "nested-child")  # Results identify the child even with a long scope title.
             wait_for("nested-child")
-            send(b" b", "Query destination")  # Space b
+            send(b" b", "Dir    destination")  # Space b
             if columns < 100:
                 send(b" p", "nested-child/")
             wait_for("nested-child/")

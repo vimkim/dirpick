@@ -169,12 +169,13 @@ enum Shortcut {
     Hidden,
     Ignored,
     Pane,
+    Copy,
     Help,
     Quit,
     Query,
 }
 impl Shortcut {
-    const ALL: [(char, Self); 13] = [
+    const ALL: [(char, Self); 14] = [
         ('f', Self::Files),
         ('d', Self::Directories),
         ('c', Self::Contents),
@@ -185,6 +186,7 @@ impl Shortcut {
         ('u', Self::Parent),
         ('b', Self::Back),
         ('p', Self::Pane),
+        ('y', Self::Copy),
         ('?', Self::Help),
         ('/', Self::Query),
         ('q', Self::Quit),
@@ -202,6 +204,7 @@ impl Shortcut {
             Self::Hidden => "Hidden paths",
             Self::Ignored => "Ignored paths",
             Self::Pane => "Results / Preview",
+            Self::Copy => "Copy menu",
             Self::Help => "Help & full feedback",
             Self::Quit => "Quit",
             Self::Query => "Edit Query",
@@ -218,6 +221,7 @@ pub struct Workbench {
     scope: Field,
     help: bool,
     leader: bool,
+    copy_menu: bool,
     help_scroll: usize,
     help_max_scroll: usize,
     preview_pane: bool,
@@ -236,6 +240,7 @@ impl Workbench {
             scope: Field::default(),
             help: false,
             leader: false,
+            copy_menu: false,
             help_scroll: 0,
             help_max_scroll: 0,
             preview_pane: false,
@@ -283,6 +288,16 @@ impl Workbench {
                 self.exclude.set(session.state().settings.exclude.clone());
             }
         }
+        if self.copy_menu && session.state().selected().is_none() {
+            self.copy_menu = false;
+        }
+    }
+    fn open_copy_menu(&mut self, session: &mut SearchSession) {
+        if session.state().selected().is_some() {
+            self.copy_menu = true;
+        } else {
+            session.command(Command::CopyPath);
+        }
     }
     pub fn resize(&self, session: &mut SearchSession, height: u16) {
         // Header/settings: 7 rows; footer: 3; preview border/status: 3.
@@ -310,6 +325,46 @@ impl Workbench {
                 }
                 KeyCode::Home => self.help_scroll = 0,
                 KeyCode::End => self.help_scroll = self.help_max_scroll,
+                _ => {}
+            }
+            return false;
+        }
+        if self.copy_menu {
+            match key.code {
+                KeyCode::Esc => self.copy_menu = false,
+                KeyCode::Enter => {
+                    self.copy_menu = false;
+                    session.command(Command::CopyPath);
+                }
+                KeyCode::Char('y') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.copy_menu = false;
+                    session.command(Command::CopyPath);
+                }
+                KeyCode::Char('p')
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    self.copy_menu = false;
+                    session.command(Command::CopyPath);
+                }
+                KeyCode::Char('l')
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                        && session.state().settings.mode == SearchMode::Contents =>
+                {
+                    self.copy_menu = false;
+                    session.command(Command::CopyLocation);
+                }
+                KeyCode::Char('d')
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    self.copy_menu = false;
+                    session.command(Command::CopyDirectory);
+                }
                 _ => {}
             }
             return false;
@@ -343,6 +398,7 @@ impl Workbench {
                     Shortcut::Hidden => session.command(Command::ToggleHidden),
                     Shortcut::Ignored => session.command(Command::ToggleIgnored),
                     Shortcut::Pane => self.preview_pane = !self.preview_pane,
+                    Shortcut::Copy => self.open_copy_menu(session),
                     Shortcut::Help => {
                         self.help = true;
                         self.help_scroll = 0;
@@ -422,7 +478,7 @@ impl Workbench {
                 self.input_mode = InputMode::Insert;
             }
             KeyCode::Char('y') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                session.command(Command::CopyPath)
+                self.open_copy_menu(session)
             }
             KeyCode::Char('g') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 session.command(Command::ChangeDirectory)
@@ -474,7 +530,7 @@ impl Workbench {
         if area.width < 70 || area.height < 18 {
             frame.render_widget(
                 Paragraph::new(if self.help {
-                    "Keyboard help · Esc close · Ctrl-C quit\nNORMAL: i Insert · / edit Query · Space shortcuts\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P/N or Up/Down select · Normal j/k also select · q / Ctrl-C quit\nNormal f/d/c or Space f/d/c: Files/Directories/Contents\nSpace r Regex · Space s Project/CWD · Space p Pane\nSpace h Hidden · Space i Ignored · Space ? Help\nTab / Shift-Tab fields · Ctrl-F Query · Ctrl-L Scope\nInsert: Ctrl-W word · Ctrl-U clear · Ctrl-K to end\nCtrl-A/E start/end · Ctrl-B left · Ctrl-H/D delete\nCtrl-arrows words · Ctrl-Delete delete word\nNormal Left / H / Space u Parent · Right browse · Space b Back\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y copy · PageUp/PageDown preview"
+                    "Keyboard help · Esc close · Ctrl-C quit\nNORMAL: i Insert · / edit Query · Space shortcuts\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P/N or Up/Down select · Normal j/k also select · q / Ctrl-C quit\nNormal f/d/c or Space f/d/c: Files/Directories/Contents\nSpace r Regex · Space s Project/CWD · Space p Pane\nSpace h Hidden · Space i Ignored · Space ? Help\nTab / Shift-Tab: File/Dir/Text, Path +, Path -, Scope\nCtrl-F Query · Ctrl-L Scope · Path +/-: path regex\nInsert: Ctrl-W word · Ctrl-U clear · Ctrl-K to end\nCtrl-A/E start/end · Ctrl-B left · Ctrl-H/D delete\nCtrl-arrows words · Ctrl-Delete delete word\nNormal Left / H / Space u Parent · Right browse · Space b Back\nEnter browse/editor · Ctrl-G cd & exit\nCtrl-Y / Space y: Copy menu (p Path, l Path:line, d Dir)\nPageUp/PageDown preview"
                 } else if self.input_mode == InputMode::Insert {
                     "dirpick · Resize terminal to at least 70×18\nINSERT · Type normally · Esc Normal · Ctrl-C quit"
                 } else {
@@ -486,6 +542,9 @@ impl Workbench {
             );
             if self.leader {
                 self.guide(frame, area, session);
+            }
+            if self.copy_menu {
+                self.copy_popup(frame, area, session);
             }
             return;
         }
@@ -529,11 +588,54 @@ impl Workbench {
             .direction(Direction::Horizontal)
             .split(vertical[1]);
         let search_inner = controls[0].inner(ratatui::layout::Margin::new(1, 1));
+        let (search_title, subtitle, query_label, query_placeholder, include_hint, exclude_hint) =
+            match state.settings.mode {
+                SearchMode::Files => (
+                    " Files · fuzzy + path regex ",
+                    if state.settings.regex {
+                        "Path fuzzy · Regex:on (Contents)"
+                    } else {
+                        "Path fuzzy · Regex:off (Contents)"
+                    },
+                    "File  ",
+                    "fuzzy file path",
+                    r"path regex, e.g. \.rs$",
+                    "skip path, e.g. test",
+                ),
+                SearchMode::Directories => (
+                    " Dirs · fuzzy + path regex ",
+                    if state.settings.regex {
+                        "Path fuzzy · Regex:on (Contents)"
+                    } else {
+                        "Path fuzzy · Regex:off (Contents)"
+                    },
+                    "Dir   ",
+                    "fuzzy directory path",
+                    "path regex, e.g. ^src",
+                    "skip path, e.g. target",
+                ),
+                SearchMode::Contents => (
+                    " Contents · text + path regex ",
+                    if state.settings.regex {
+                        "Text: regex · Regex:on"
+                    } else {
+                        "Text: literal · Regex:off"
+                    },
+                    "Text  ",
+                    if state.settings.regex {
+                        "regex text in files"
+                    } else {
+                        "literal text in files"
+                    },
+                    r"path regex, e.g. \.rs$",
+                    "skip path, e.g. test",
+                ),
+            };
         frame.render_widget(
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .title(" Search · regex filters ")
+                .title(search_title)
                 .border_style(if self.focus == Focus::Scope {
                     self.theme.dim
                 } else {
@@ -543,15 +645,7 @@ impl Workbench {
         );
         frame.render_widget(
             Paragraph::new(vec![
-                Line::from(Span::styled(
-                    match state.settings.mode {
-                        SearchMode::Contents if state.settings.regex => "Regex:on · smart case",
-                        SearchMode::Contents => "Regex:off · literal · smart case",
-                        _ if state.settings.regex => "fuzzy · Regex:on (Contents)",
-                        _ => "fuzzy · Regex:off (Contents)",
-                    },
-                    self.theme.mode(state.settings.mode),
-                )),
+                Line::from(Span::styled(subtitle, self.theme.mode(state.settings.mode))),
                 Line::raw(""),
             ])
             .style(self.theme.dim),
@@ -561,7 +655,8 @@ impl Workbench {
         self.field(
             frame,
             query_area,
-            "Query",
+            query_label,
+            query_placeholder,
             &self.query,
             self.focus == Focus::Query,
             state.query_error.is_some(),
@@ -569,7 +664,8 @@ impl Workbench {
         self.field(
             frame,
             Rect::new(search_inner.x, search_inner.y + 2, search_inner.width, 1),
-            "Include",
+            "Path +",
+            include_hint,
             &self.include,
             self.focus == Focus::Include,
             state.include_error.is_some(),
@@ -577,7 +673,8 @@ impl Workbench {
         self.field(
             frame,
             Rect::new(search_inner.x, search_inner.y + 3, search_inner.width, 1),
-            "Exclude",
+            "Path -",
+            exclude_hint,
             &self.exclude,
             self.focus == Focus::Exclude,
             state.exclude_error.is_some(),
@@ -599,6 +696,7 @@ impl Workbench {
             frame,
             Rect::new(scope_inner.x, scope_inner.y, scope_inner.width, 1),
             "Scope",
+            "directory path",
             &self.scope,
             self.focus == Focus::Scope,
             false,
@@ -674,9 +772,9 @@ impl Workbench {
         let status = if state.query_error.is_some() {
             format!("Invalid content regex · {details_hint} details")
         } else if state.include_error.is_some() {
-            format!("Invalid include regex · {details_hint} details")
+            format!("Invalid Path + regex · {details_hint} details")
         } else if state.exclude_error.is_some() {
-            format!("Invalid exclude regex · {details_hint} details")
+            format!("Invalid Path - regex · {details_hint} details")
         } else if state.scope_loading {
             "Validating scope… current search retained".into()
         } else if state.scanning {
@@ -811,7 +909,7 @@ impl Workbench {
                 }
             }
             let help = format!(
-                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNORMAL: i edit focused field · / edit Query\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P / Ctrl-N or Up/Down: select · Normal j/k also select · q: quit\nSpace: shortcut guide in Normal\nNormal f / d / c: Files / Directories / Contents\nSpace f / d / c: same search modes\nNormal Left / H / Space u Parent · Right browse\nSpace b: restore previous scope and search\nSpace r: toggle content Regex\nSpace s: Project / immutable launch CWD\nSpace h / i: reveal Hidden / Ignored independently\nSpace p: Results/Preview below 100 columns\nSpace /: edit Query · Space ?: help · Space q: quit\nTab / Shift-Tab: Query, Include, Exclude, Scope\nCtrl-F / Ctrl-L: edit Query / Scope in Insert\nInsert: Ctrl-W previous whitespace-delimited word\nCtrl-U clear field · Ctrl-K delete to end\nCtrl-A / Ctrl-E start / end · Ctrl-B left\nCtrl-H / Ctrl-D delete before / after cursor\nCtrl-Left / Right: word movement\nCtrl-Delete: delete to next word\nInsert Left/Right/Home/End: edit field cursor\nPageUp/PageDown preview · Ctrl-Y: exact path via OSC 52\nInclude/Exclude: relative path regex, smart case\nEnter in Scope: apply path · Esc Space b: Back from Insert\nEnter browse/editor in either mode · Ctrl-G cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
+                "Esc close help · Ctrl-C quit · PgUp/Dn scroll\nNORMAL: i edit focused field · / edit Query\nINSERT: type normally, including spaces · Esc Normal\nCtrl-P / Ctrl-N or Up/Down: select · Normal j/k also select · q: quit\nSpace: shortcut guide in Normal\nNormal f / d / c: Files / Directories / Contents\nSpace f / d / c: same search modes\nNormal Left / H / Space u Parent · Right browse\nSpace b: restore previous scope and search\nSpace r: toggle content Regex\nSpace s: Project / immutable launch CWD\nSpace h / i: reveal Hidden / Ignored independently\nSpace p: Results/Preview below 100 columns\nSpace /: edit Query · Space y: Copy menu · Space ?: help · Space q: quit\nTab / Shift-Tab: File/Dir/Text query, Path + (include), Path - (exclude), Scope\nCtrl-F / Ctrl-L: edit Query / Scope in Insert\nInsert: Ctrl-W previous whitespace-delimited word\nCtrl-U clear field · Ctrl-K delete to end\nCtrl-A / Ctrl-E start / end · Ctrl-B left\nCtrl-H / Ctrl-D delete before / after cursor\nCtrl-Left / Right: word movement\nCtrl-Delete: delete to next word\nInsert Left/Right/Home/End: edit field cursor\nPageUp/PageDown preview\nCtrl-Y (or Space y): Copy menu (p Path, l Path:line, d Directory) via OSC 52\nPath + / Path -: relative path regex filters in all modes, smart case\nEnter in Scope: apply path · Esc Space b: Back from Insert\nEnter browse/editor in either mode · Ctrl-G cd & exit\n\nCurrent feedback (Home/End jump):\n{}",
                 feedback.join("\n")
             );
             let mut lines = Vec::new();
@@ -857,6 +955,79 @@ impl Workbench {
         if self.leader {
             self.guide(frame, area, session);
         }
+        if self.copy_menu {
+            self.copy_popup(frame, area, session);
+        }
+    }
+    fn copy_popup(&self, frame: &mut Frame, area: Rect, session: &SearchSession) {
+        let Some(row) = session.state().selected() else {
+            return;
+        };
+        let Some(dir) = session.state().copy_directory() else {
+            return;
+        };
+        let width = area.width.saturating_sub(2).min(78);
+        let height = 5u16.min(area.height);
+        let popup = Rect::new(
+            area.right().saturating_sub(width + 1).max(area.x),
+            area.bottom().saturating_sub(height + 1).max(area.y),
+            width,
+            height,
+        );
+        frame.render_widget(Clear, popup);
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(self.theme.accent)
+            .style(self.theme.surface)
+            .title(" Ctrl-Y → Copy via OSC 52 ")
+            .title_bottom(" Enter / Ctrl-Y Path · Esc cancel ");
+        let inner = block.inner(popup);
+        frame.render_widget(block, popup);
+        let value_width = usize::from(inner.width).saturating_sub(17);
+        let raw_path = display_text(&row.path.to_string_lossy());
+        let raw_dir = display_text(&dir.to_string_lossy());
+        let path_style = if session.state().settings.mode == SearchMode::Directories {
+            self.theme.directories
+        } else {
+            self.theme.files
+        };
+        let disabled_style = if self.theme.no_color {
+            Style::default().add_modifier(Modifier::DIM)
+        } else {
+            self.theme.dim
+        };
+        let location_line = if session.state().settings.mode == SearchMode::Contents {
+            let location = format!("{raw_path}:{}", row.line);
+            Line::from(vec![
+                Span::styled("  l  ", self.theme.badge(self.theme.contents)),
+                Span::styled(" Path:line  ", self.theme.contents),
+                Span::styled(tail_text(&location, value_width), self.theme.contents),
+            ])
+        } else {
+            Line::from(vec![
+                Span::styled("  l  ", disabled_style),
+                Span::styled(" Path:line  ", disabled_style),
+                Span::styled(
+                    clip_width("Contents mode only", value_width),
+                    disabled_style,
+                ),
+            ])
+        };
+        let lines = vec![
+            Line::from(vec![
+                Span::styled("  p  ", self.theme.badge(path_style)),
+                Span::styled(" Path       ", path_style),
+                Span::styled(tail_text(&raw_path, value_width), path_style),
+            ]),
+            location_line,
+            Line::from(vec![
+                Span::styled("  d  ", self.theme.badge(self.theme.directories)),
+                Span::styled(" Directory  ", self.theme.directories),
+                Span::styled(tail_text(&raw_dir, value_width), self.theme.directories),
+            ]),
+        ];
+        frame.render_widget(Paragraph::new(lines).style(self.theme.surface), inner);
     }
     fn guide(&self, frame: &mut Frame, area: Rect, session: &SearchSession) {
         let width = area.width.saturating_sub(2).min(78);
@@ -946,11 +1117,13 @@ impl Workbench {
             );
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn field(
         &self,
         frame: &mut Frame,
         area: Rect,
         label: &str,
+        placeholder: &str,
         field: &Field,
         focused: bool,
         invalid: bool,
@@ -966,21 +1139,44 @@ impl Workbench {
             }
         );
         let available = usize::from(area.width).saturating_sub(prefix.width());
+        let row_style = if invalid {
+            self.theme.error
+        } else if focused {
+            self.theme.selected
+        } else {
+            self.theme.base
+        };
         let (text, cursor) = field.visible(available);
-        frame.render_widget(
-            Paragraph::new(format!("{prefix}{text}")).style(if invalid {
-                self.theme.error
+        if field.text().is_empty() && !placeholder.is_empty() {
+            let clipped = clip_width(placeholder, available);
+            let placeholder_style = if self.theme.no_color {
+                Style::default().add_modifier(Modifier::DIM)
+            } else if invalid {
+                self.theme.error.add_modifier(Modifier::DIM)
             } else if focused {
-                self.theme.selected
+                self.theme.selected.fg(Color::Rgb(127, 132, 156))
             } else {
-                self.theme.base
-            }),
-            area,
-        );
+                self.theme.base.fg(Color::Rgb(108, 112, 134))
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::raw(prefix.clone()),
+                    Span::styled(clipped, placeholder_style),
+                ]))
+                .style(row_style),
+                area,
+            );
+        } else {
+            frame.render_widget(
+                Paragraph::new(format!("{prefix}{text}")).style(row_style),
+                area,
+            );
+        }
         if focused
             && self.input_mode == InputMode::Insert
             && !self.help
             && !self.leader
+            && !self.copy_menu
             && available > 0
         {
             frame.set_cursor_position((area.x + prefix.width() as u16 + cursor as u16, area.y));
@@ -1217,6 +1413,48 @@ impl Workbench {
     }
 }
 
+fn clip_width(text: &str, max_width: usize) -> String {
+    let mut clipped = String::new();
+    let mut used = 0;
+    for grapheme in text.graphemes(true) {
+        let cells = grapheme.width();
+        if used + cells > max_width {
+            break;
+        }
+        used += cells;
+        clipped.push_str(grapheme);
+    }
+    clipped
+}
+
+fn tail_text(text: &str, max_width: usize) -> String {
+    if text.width() <= max_width {
+        return text.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    if max_width == 1 {
+        return "…".into();
+    }
+    let budget = max_width - 1;
+    let mut kept = Vec::new();
+    let mut used = 0;
+    for grapheme in text.graphemes(true).rev() {
+        let cells = grapheme.width();
+        if used + cells > budget {
+            break;
+        }
+        used += cells;
+        kept.push(grapheme);
+    }
+    let mut out = String::from("…");
+    for grapheme in kept.into_iter().rev() {
+        out.push_str(grapheme);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1404,5 +1642,137 @@ mod tests {
                 "input: {before:?}"
             );
         }
+    }
+
+    #[test]
+    fn ctrl_y_copy_menu_chooses_path_location_or_directory_without_disturbing_mode() {
+        use crate::action::Action;
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let file = sub.join("alpha.rs");
+        std::fs::write(&file, "first\nneedle line\n").unwrap();
+        let mut session = SearchSession::open(root.path()).unwrap();
+        settled(&mut session);
+        let mut ui = Workbench::new(&session);
+
+        // Ctrl-Y opens copy menu in both Insert and Normal modes; Alt is ignored; Ctrl-C quits.
+        for mode in [InputMode::Insert, InputMode::Normal] {
+            ui.input_mode = mode;
+            assert!(!ui.key(
+                &mut session,
+                KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+            ));
+            assert!(ui.copy_menu);
+            assert!(ui.input_mode == mode);
+            assert!(!ui.key(
+                &mut session,
+                KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT),
+            ));
+            assert!(ui.copy_menu);
+            assert!(!ui.key(
+                &mut session,
+                KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)
+            ));
+            assert!(!ui.copy_menu);
+            assert!(ui.input_mode == mode);
+        }
+
+        // p, Enter, and second Ctrl-Y copy the file path.
+        for key in [
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        ] {
+            assert!(!ui.key(
+                &mut session,
+                KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+            ));
+            assert!(ui.copy_menu);
+            assert!(!ui.key(&mut session, key));
+            assert!(!ui.copy_menu);
+            assert_eq!(
+                session.take_action(),
+                Some(Action::CopyPath { path: file.clone() })
+            );
+        }
+
+        // In Files mode, 'l' leaves the menu open and emits no action; 'd' copies parent dir.
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        ));
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+        ));
+        assert!(ui.copy_menu);
+        assert!(session.take_action().is_none());
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE),
+        ));
+        assert!(!ui.copy_menu);
+        assert_eq!(
+            session.take_action(),
+            Some(Action::CopyPath { path: sub.clone() })
+        );
+
+        // In Contents mode, 'l' copies path:line.
+        session.command(Command::SetMode(SearchMode::Contents));
+        session.command(Command::SetQuery("needle".into()));
+        settled(&mut session);
+        ui.observe(&session);
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        ));
+        assert!(ui.copy_menu);
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE),
+        ));
+        assert!(!ui.copy_menu);
+        assert_eq!(
+            session.take_action(),
+            Some(Action::CopyLocation {
+                path: file.clone(),
+                line: 2,
+            })
+        );
+
+        // Ctrl-C exits even while copy_menu is open.
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        ));
+        assert!(ui.copy_menu);
+        assert!(ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+        ));
+        ui.copy_menu = false;
+
+        // With no results, Ctrl-Y does not open the menu and sets the message.
+        session.command(Command::SetQuery("no-such-match".into()));
+        settled(&mut session);
+        ui.observe(&session);
+        assert!(!ui.key(
+            &mut session,
+            KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL),
+        ));
+        assert!(!ui.copy_menu);
+        assert!(session.state().message.contains("Nothing selected"));
+    }
+
+    #[test]
+    fn tail_text_and_clip_width_preserve_grapheme_boundaries() {
+        assert_eq!(tail_text("abc", 5), "abc");
+        assert_eq!(tail_text("abcdef", 4), "…def");
+        assert_eq!(tail_text("a/한글/file.rs", 10), "…/file.rs");
+        assert_eq!(tail_text("a/👨‍👩‍👧‍👦/b", 5), "…👨‍👩‍👧‍👦/b");
+        assert_eq!(tail_text("a/👨‍👩‍👧‍👦/b", 4), "…/b");
+        assert_eq!(clip_width("fuzzy file path", 10), "fuzzy file");
+        assert_eq!(clip_width("한글테스트", 5), "한글");
     }
 }

@@ -22,33 +22,33 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             for label in ("f Files", "d Directories", "c Contents", "Esc Normal mode"):
                 assert label in header, header
             picker.wait(" INSERT ")
-            picker.send("two words", "Query two words")  # Startup accepts text immediately.
-            picker.send(b"\x15", "Query two words", absent=True)
+            picker.send("two words", "File   two words")  # Startup accepts text immediately.
+            picker.send(b"\x15", "File   two words", absent=True)
             picker.send(b"\x1b", " NORMAL ")
             picker.wait("Space Shortcuts")
             picker.wait("q Quit")
-            picker.send("x", "Query x", absent=True)  # Normal typing cannot edit fields.
+            picker.send("x", "File   x", absent=True)  # Normal typing cannot edit fields.
             picker.send(" ", "Space → Shortcuts")
             for label in ("Files", "Directories", "Contents", "Content regex",
                           "Project / CWD", "Hidden paths", "Ignored paths",
-                          "Results / Preview", "Help & full feedback",
+                          "Results / Preview", "Copy menu", "Help & full feedback",
                           "Parent directory", "Previous scope & search",
                           "Quit", "Edit Query", "Esc cancel"):
                 picker.wait(label)
             picker.send("x", "Space → Shortcuts")  # Unknown keys cannot edit fields.
             picker.send(b"\x1b", "Space → Shortcuts", absent=True)
-            picker.wait("Query x", absent=True)
+            picker.wait("File   x", absent=True)
             picker.send(b"\x1b", " NORMAL ")  # Esc in Normal never quits.
             picker.send("i", " INSERT ")
-            picker.send("two words", "Query two words")  # Ordinary spaces in Insert.
+            picker.send("two words", "File   two words")  # Ordinary spaces in Insert.
             picker.wait("Space → Shortcuts", absent=True)
-            picker.send("q jk /?", "Query two wordsq jk /?")  # Commands are literal text.
-            picker.send(b"\x15two words", "Query two words")
+            picker.send("q jk /?", "File   two wordsq jk /?")  # Commands are literal text.
+            picker.send(b"\x15two words", "File   two words")
             picker.wait("Scanning", absent=True)
             picker.send(b"\x1b", " NORMAL ")
 
             def copied_path():
-                picker.send(b"\x19", "payload sent")
+                picker.send(b"\x19\x19", "payload sent")
                 payloads = re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", picker.output)
                 return base64.b64decode(payloads[-1])
 
@@ -57,23 +57,23 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             assert copied_path() != selected, "j did not select the next result"
             picker.send("k")
             assert copied_path() == selected, "k did not restore the previous result"
-            picker.wait("Query two words")
+            picker.wait("File   two words")
             picker.send(" c", "[c Contents]")
-            picker.wait("Query two words")
+            picker.wait("Text   two words")
             picker.send(" r", "Regex:on")
             picker.send(" r", "Regex:off")
             picker.send(" d", "[d Directories]")
             picker.send(" f", "[f Files]")
-            picker.send("\titwo words", "Include two words")
+            picker.send("\titwo words", "Path + two words")
             picker.send(b"\x1b", " NORMAL ")
             picker.send(" h", "Hidden:on")  # Focused fields survive a mode change.
-            picker.wait("Include two words")
+            picker.wait("Path + two words")
             picker.send(" i", "Ignored:on")
-            picker.send("\tiskip me", "Exclude skip me")
+            picker.send("\tiskip me", "Path - skip me")
             picker.send(b"\x1b", " NORMAL ")
             picker.send("/", " INSERT ")  # / focuses Query from another field.
-            picker.send(b"\x15two words", "Query two words")
-            picker.wait("Exclude skip me")
+            picker.send(b"\x15two words", "File   two words")
+            picker.wait("Path - skip me")
             picker.send("\x0c\x15scope with spaces", "Scope scope with spaces")
             picker.wait("Enter Apply Scope")  # Keep the hint complete at 70 columns.
             picker.send(b"\x1b", " NORMAL ")
@@ -81,10 +81,10 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
             picker.wait("q Quit")
             picker.send("i", " INSERT ")
             picker.send("\r", "[Custom]")
-            picker.wait("> Query")
+            picker.wait("> File  ")
             picker.wait("two words.rs")
-            picker.wait("Include two words")
-            picker.wait("Exclude skip me")
+            picker.wait("Path + two words")
+            picker.wait("Path - skip me")
             picker.send(b"\x1b", " NORMAL ")
             picker.send(" ", "Space → Shortcuts")
             for width, height in [(60, 12), (120, 32), (columns, rows)]:
@@ -93,9 +93,9 @@ with tempfile.TemporaryDirectory(prefix="dirpick-shortcuts-") as root:
                 picker.wait("Esc cancel")
             picker.send("?", "Keyboard help")
             picker.send(b"\x1b", "Keyboard help", absent=True)
-            picker.wait("Include two words")
+            picker.wait("Path + two words")
             picker.send(" /", " INSERT ")  # The guide also offers Query editing.
-            picker.send("two words", "Query two words")
+            picker.send("two words", "File   two words")
             picker.send(b"\x1b", " NORMAL ")
             if columns == 70:
                 picker.send(" ", "Space → Shortcuts")

@@ -74,7 +74,7 @@ def capture(binary, root, output, font):
     try:
         picker.wait("src/main.rs")
         picker.send("src\t^src/", "files ·")
-        picker.send(b"\x1b[Z", "> Query")
+        picker.send(b"\x1b[Z", "> File")
         picker.send(b"\x0e\x0e", "> src/main.rs")
         picker.wait("fn run()")
         render(picker, output / "files.png", font)
@@ -89,7 +89,7 @@ def capture(binary, root, output, font):
         picker.wait("Loading preview", absent=True)
         render(picker, output / "contents.png", font)
 
-        picker.send("/\x15\t\x15", "> Include")
+        picker.send("/\x15\t\x15", "> Path +")
         picker.send(b"\x1b", " NORMAL ")
         picker.send("d", "[d Directories]")
         picker.wait("Scanning", absent=True)

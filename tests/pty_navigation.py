@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             def copied_path():
                 # Audit each new OSC payload even if feedback is unchanged.
                 count = len(re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", picker.output))
-                picker.send(b"\x19")
+                picker.send(b"\x19\x19")
                 deadline = time.monotonic() + 8
                 while True:
                     payloads = re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", picker.output)
@@ -35,10 +35,14 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
                 assert len(payloads) == count + 1
                 return os.fsdecode(base64.b64decode(payloads[-1]))
 
-            picker.send("item", "Query item")
+            picker.send("item", "File   item")
             picker.wait("Results · 3")
             picker.send(b"\x1b", " NORMAL ")
-            for key, label in [("d", "Directories"), ("c", "Contents"), ("f", "Files")]:
+            for key, label, field in [
+                ("d", "Directories", "Dir   "),
+                ("c", "Contents", "Text  "),
+                ("f", "Files", "File  "),
+            ]:
                 picker.send(key, f"[{key} {label}]")
                 picker.wait("Results · 3")
                 for editing in (False, True):
@@ -49,25 +53,25 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
                     assert copied_path() != first, (key, editing, "Ctrl-N")
                     picker.send(b"\x10")  # Ctrl-P
                     assert copied_path() == first, (key, editing, "Ctrl-P")
-                    picker.wait("Query item")
+                    picker.wait(f"{field} item")
                     picker.wait(" INSERT " if editing else " NORMAL ")
                 picker.send(b"\x1b", " NORMAL ")
 
             # These keys remain ordinary text in Insert.
-            picker.send("ifdcH", "Query itemfdcH")
+            picker.send("ifdcH", "File   itemfdcH")
             picker.wait("[f Files]")
-            picker.send(b"\x15one two", "Query one two")
+            picker.send(b"\x15one two", "File   one two")
             # Former Alt word-editing shortcuts cannot change text or cursor.
             picker.send(b"\x1bb\x1bf\x1bd\x1b\x7f\x1b[1;3D\x1b[1;3A!")
-            picker.wait("Query one two!")
+            picker.wait("File   one two!")
             picker.wait(" INSERT ")
-            picker.send(b"\x15item", "Query item")
+            picker.send(b"\x15item", "File   item")
             picker.wait("Results · 3")
             picker.send(b"\x1b", " NORMAL ")
 
             before = copied_path()
             picker.send(b"\x1b[C", "[Custom]")
-            picker.wait("Query item", absent=True)
+            picker.wait("File   item", absent=True)
             picker.wait("item.rs")
             assert copied_path() == before
             picker.send(b"\x1b[C")
@@ -76,17 +80,17 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.wait("item-a/item.rs")
             picker.send(" b", "[Custom]")
             assert copied_path() == before
-            picker.send(" b", "Query item")
+            picker.send(" b", "File   item")
             assert copied_path() == before
 
             # H uses the active scope, independently of the selected file.
             picker.send(b"\x0e")
             before = copied_path()
             picker.send("H", "[Custom]")
-            picker.wait("Query item", absent=True)
+            picker.wait("File   item", absent=True)
             picker.wait("child/item-a/item.rs")
             picker.wait(" NORMAL ")
-            picker.send(" b", "Query item")
+            picker.send(" b", "File   item")
             picker.wait("[Project]")
             picker.wait("Results · 3")
             assert copied_path() == before, "Back did not restore the selected file"
@@ -96,8 +100,8 @@ with tempfile.TemporaryDirectory(prefix="dirpick-navigation-") as root:
             picker.wait("Parent directory")
             picker.wait("Previous scope & search")
             picker.send("u", "[Custom]")
-            picker.wait("Query item", absent=True)
-            picker.send(" b", "Query item")
+            picker.wait("File   item", absent=True)
+            picker.send(" b", "File   item")
             picker.wait("[Project]")
             picker.send(b"\x03")
             assert picker.finish() == b"", "Terminal output leaked to stdout"

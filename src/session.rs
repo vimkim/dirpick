@@ -133,6 +133,17 @@ impl State {
     pub fn selected(&self) -> Option<&SearchResult> {
         self.results.get(self.selected_index)
     }
+    pub fn copy_directory(&self) -> Option<PathBuf> {
+        let row = self.selected()?;
+        Some(if self.settings.mode == SearchMode::Directories {
+            row.path.clone()
+        } else {
+            row.path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| row.path.clone())
+        })
+    }
 }
 #[derive(Debug)]
 pub enum Command {
@@ -158,6 +169,8 @@ pub enum Command {
     BrowseSelected,
     Back,
     CopyPath,
+    CopyLocation,
+    CopyDirectory,
 }
 #[derive(Clone, Debug)]
 pub enum SearchEvent {
@@ -388,20 +401,25 @@ impl SearchSession {
                 }
             }
             Command::CopyPath => {
-                self.action = None;
-                if let Some(row) = self.state.selected() {
-                    if row.path.to_str().is_some() && row.path.is_absolute() {
-                        self.action = Some(Action::CopyPath {
-                            path: row.path.clone(),
-                        });
-                        self.state.message = "Sending OSC 52 clipboard payload…".into();
-                    } else {
-                        self.state.message =
-                            "Cannot copy: OSC 52 requires an absolute UTF-8 path".into();
-                    }
-                } else {
+                let path = self.state.selected().map(|row| row.path.clone());
+                self.queue_copy(path.as_deref(), None);
+            }
+            Command::CopyLocation => {
+                if self.state.selected().is_none() {
+                    self.action = None;
                     self.state.message = "Nothing selected to copy".into();
+                } else if self.state.settings.mode != SearchMode::Contents {
+                    self.action = None;
+                    self.state.message = "Line location copy requires Contents mode".into();
+                } else if let Some(row) = self.state.selected() {
+                    let path = row.path.clone();
+                    let line = row.line;
+                    self.queue_copy(Some(&path), Some(line));
                 }
+            }
+            Command::CopyDirectory => {
+                let dir = self.state.copy_directory();
+                self.queue_copy(dir.as_deref(), None);
             }
             Command::ToggleScope => {
                 let (scope, preset) = if self.state.preset == ScopePreset::Project {
@@ -527,6 +545,12 @@ impl SearchSession {
             Action::CopyPath { .. } => {
                 self.state.message = match result {
                     Ok(()) => "OSC 52 payload sent · client acceptance unknown".into(),
+                    Err(error) => format!("Copy failed: {error} · search retained"),
+                };
+            }
+            Action::CopyLocation { .. } => {
+                self.state.message = match result {
+                    Ok(()) => "OSC 52 path:line payload sent · client acceptance unknown".into(),
                     Err(error) => format!("Copy failed: {error} · search retained"),
                 };
             }
@@ -680,6 +704,27 @@ impl SearchSession {
             }
             _ => {}
         }
+    }
+    fn queue_copy(&mut self, path: Option<&Path>, line: Option<usize>) {
+        self.action = None;
+        let Some(path) = path else {
+            self.state.message = "Nothing selected to copy".into();
+            return;
+        };
+        if path.to_str().is_none() || !path.is_absolute() {
+            self.state.message = "Cannot copy: OSC 52 requires an absolute UTF-8 path".into();
+            return;
+        }
+        self.action = Some(match line {
+            Some(line) => Action::CopyLocation {
+                path: path.to_path_buf(),
+                line,
+            },
+            None => Action::CopyPath {
+                path: path.to_path_buf(),
+            },
+        });
+        self.state.message = "Sending OSC 52 clipboard payload…".into();
     }
     fn request_scope(&mut self, path: PathBuf, target: Option<SelectionTarget>) {
         let path = if path.is_absolute() {

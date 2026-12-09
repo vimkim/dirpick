@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use dirpick::session::{Command, SearchSession};
+use dirpick::session::{Command, SearchMode, SearchSession};
 use std::{
     fs,
     time::{Duration, Instant},
@@ -262,4 +262,124 @@ fn unsupported_source_has_clear_status_and_unknown_syntax_stays_readable() {
     if denied {
         assert!(session.state().preview.status.contains("Cannot read file"));
     }
+}
+
+#[test]
+fn copy_location_emits_exact_path_and_line_in_contents_and_rejects_other_modes() {
+    let root = tempdir().unwrap();
+    let dir = root.path().join("nested");
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("needle '한글'.rs");
+    fs::write(&file, "first\nneedle line\n").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    settled(&mut session);
+
+    session.command(Command::CopyLocation);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("Contents mode"));
+
+    session.command(Command::SetMode(SearchMode::Directories));
+    settled(&mut session);
+    session.command(Command::CopyLocation);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("Contents mode"));
+
+    session.command(Command::SetMode(SearchMode::Contents));
+    session.command(Command::SetQuery("needle".into()));
+    settled(&mut session);
+    assert_eq!(session.state().selected().unwrap().line, 2);
+
+    let before = session.state().clone();
+    session.command(Command::CopyLocation);
+    let action = session.take_action().expect("CopyLocation emits action");
+    let mut terminal = Vec::new();
+    let result = action.write_to(&mut terminal);
+    session.complete_action(action, result);
+    let decoded = STANDARD.decode(&terminal[7..terminal.len() - 1]).unwrap();
+    assert_eq!(decoded, format!("{}:2", file.to_str().unwrap()).as_bytes());
+    assert!(session.state().message.contains("payload sent"));
+    assert!(session.state().message.contains("acceptance unknown"));
+    assert_eq!(session.state().generation, before.generation);
+    assert_eq!(session.state().selected(), before.selected());
+
+    session.command(Command::SetQuery("absent".into()));
+    settled(&mut session);
+    session.command(Command::CopyLocation);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("Nothing selected"));
+}
+
+#[test]
+fn copy_directory_emits_parent_for_files_and_contents_and_self_for_directories() {
+    let root = tempdir().unwrap();
+    let dir = root.path().join("sub");
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("item.rs");
+    fs::write(&file, "findme\n").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    settled(&mut session);
+
+    session.command(Command::CopyDirectory);
+    let action = session.take_action().unwrap();
+    let mut terminal = Vec::new();
+    action.write_to(&mut terminal).unwrap();
+    assert_eq!(
+        STANDARD.decode(&terminal[7..terminal.len() - 1]).unwrap(),
+        dir.to_str().unwrap().as_bytes()
+    );
+
+    session.command(Command::SetMode(SearchMode::Contents));
+    session.command(Command::SetQuery("findme".into()));
+    settled(&mut session);
+    session.command(Command::CopyDirectory);
+    let action = session.take_action().unwrap();
+    terminal.clear();
+    action.write_to(&mut terminal).unwrap();
+    assert_eq!(
+        STANDARD.decode(&terminal[7..terminal.len() - 1]).unwrap(),
+        dir.to_str().unwrap().as_bytes()
+    );
+
+    session.command(Command::SetMode(SearchMode::Directories));
+    session.command(Command::SetQuery("sub".into()));
+    settled(&mut session);
+    session.command(Command::CopyDirectory);
+    let action = session.take_action().unwrap();
+    terminal.clear();
+    action.write_to(&mut terminal).unwrap();
+    assert_eq!(
+        STANDARD.decode(&terminal[7..terminal.len() - 1]).unwrap(),
+        dir.to_str().unwrap().as_bytes()
+    );
+
+    session.command(Command::SetQuery("missing".into()));
+    settled(&mut session);
+    session.command(Command::CopyDirectory);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("Nothing selected"));
+}
+
+#[test]
+fn copy_location_and_directory_reject_non_utf8_paths() {
+    use std::os::unix::ffi::OsStringExt;
+    let root = tempdir().unwrap();
+    let bad_dir = root
+        .path()
+        .join(std::ffi::OsString::from_vec(b"dir-\xff".to_vec()));
+    fs::create_dir(&bad_dir).unwrap();
+    let file = bad_dir.join("ok.txt");
+    fs::write(&file, "needle\n").unwrap();
+    let mut session = SearchSession::open(root.path()).unwrap();
+    settled(&mut session);
+
+    session.command(Command::CopyDirectory);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("UTF-8"));
+
+    session.command(Command::SetMode(SearchMode::Contents));
+    session.command(Command::SetQuery("needle".into()));
+    settled(&mut session);
+    session.command(Command::CopyLocation);
+    assert!(session.take_action().is_none());
+    assert!(session.state().message.contains("UTF-8"));
 }

@@ -55,6 +55,7 @@ impl TerminalSession {
     pub fn perform(&mut self, action: &crate::action::Action) -> io::Result<()> {
         match action {
             crate::action::Action::CopyPath { .. }
+            | crate::action::Action::CopyLocation { .. }
             | crate::action::Action::ChangeDirectory { .. } => action.write_to(&mut self.cleanup),
             crate::action::Action::OpenEditor { path, line } => {
                 let command =

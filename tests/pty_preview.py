@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-preview-") as root:
             for number in range(first, min(first + 5, 51)):
                 picker.wait(f"source-{number:03}")
         picker.send(b"\x1b[5~", "source-045")
-        picker.wait("Query source.txt")
+        picker.wait("File   source.txt")
         picker.send(b" di\x15destination", "[d Directories]")
         picker.wait("child-001")
         for first in range(5, 50, 4):
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-preview-") as root:
             for number in range(first, min(first + 5, 51)):
                 picker.wait(f"child-{number:03}")
         picker.send(b"\x1b[5~", "child-045")
-        picker.wait("Query destination")
+        picker.wait("Dir    destination")
         picker.send(b"\x03")
         assert picker.finish() == b""
     finally:

@@ -52,7 +52,7 @@ def audit(output, check_from, expected_caret):
         assert (screen.y, screen.x) == expected_caret, ((screen.y, screen.x), expected_caret)
 
 
-def caret(picker, label="Query", offset=0):
+def caret(picker, label="File  ", offset=0):
     prefix = f"> {label} "
     for row, text in enumerate(picker.screen.text().splitlines()):
         if prefix in text:
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
         picker.wait("needle.rs")
         picker.wait(" INSERT ")
 
-        def edit(keys, text, offset=0, label="Query", result=None):
+        def edit(keys, text, offset=0, label="File  ", result=None):
             start = len(picker.output)
             picker.send(keys, text)
             if result:
@@ -76,21 +76,26 @@ with tempfile.TemporaryDirectory(prefix="dirpick-cursor-") as root:
             audit(picker.output, start, caret(picker, label, offset))
 
         for _ in range(3):
-            edit(b"x", "Query x", 1, result="No matching files")
+            edit(b"x", "File   x", 1, result="No matching files")
             edit(b"\x7f", "Results · 1", result="needle.rs")
-        edit(b"needle", "Query needle", 6)
-        edit(b"\x1b[D", "Query needle", 5)
-        edit(b"\x1b[H", "Query needle", 0)
-        edit(b"\x1b[F", "Query needle", 6)
-        edit(b"\t", "> Include", 0, "Include")
-        edit(b"rs", "Include rs", 2, "Include")
-        edit(b"\x06", "> Query", 6)
+        edit(b"needle", "File   needle", 6)
+        edit(b"\x1b[D", "File   needle", 5)
+        edit(b"\x1b[H", "File   needle", 0)
+        edit(b"\x1b[F", "File   needle", 6)
+        edit(b"\t", "> Path +", 0, "Path +")
+        edit(b"rs", "Path + rs", 2, "Path +")
+        edit(b"\x06", "> File  ", 6)
 
         for columns, rows in [(80, 24), (70, 18), (120, 32)]:
             start = len(picker.output)
             picker.resize(columns, rows)
-            picker.wait("Query needle")
+            picker.wait("File   needle")
             audit(picker.output, start, caret(picker, offset=6))
+
+        for keys, text in [(b"\x19", "Ctrl-Y → Copy"), (b"\x1b", "File   needle")]:
+            start = len(picker.output)
+            picker.send(keys, text)
+            audit(picker.output, start, None if keys == b"\x19" else caret(picker, offset=6))
 
         for keys, text in [(b"\x1b", " NORMAL "), (b" ", "Space → Shortcuts"),
                            (b"?", "Keyboard help"), (b"\x1b", " NORMAL ")]:

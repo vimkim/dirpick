@@ -42,9 +42,11 @@ switch search modes. Query, filters, and settings carry across modes.
 | Directories | Fuzzy directory paths | `Enter` browses into the directory |
 | Contents | Literal text, or regex with `Space r` | `Enter` opens the matching line in Vim or Neovim |
 
-Include and Exclude filter relative paths with regex. Uppercase characters
-make a query or filter case-sensitive. Use `Space h` to reveal hidden entries
-and `Space i` to include ignored paths. Both shortcuts work in Normal mode.
+`Path +` (Include) and `Path -` (Exclude) filter relative paths with regex across all
+modes (empty fields show an example hint). Query labels change by mode (`File`, `Dir`,
+or `Text`), and uppercase characters make a query or filter case-sensitive. Use
+`Space h` to reveal hidden entries and `Space i` to include ignored paths. Both
+shortcuts work in Normal mode.
 
 ### Read matches in context
 
@@ -66,8 +68,10 @@ and search.
 
 ![Directories mode with src selected: directory results on the left and the Rust files and terminal subdirectory inside src on the right.](assets/readme/directories.png)
 
-`Ctrl-Y` sends the selected absolute path through OSC 52 and keeps the search
-open. Clipboard support depends on your terminal and SSH client.
+`Ctrl-Y` (or `Space y` in Normal) opens the Copy menu to send the selected absolute
+path (`p` / `Enter` / `Ctrl-Y`), `path:line` in Contents mode (`l`), or directory
+path (`d`) through OSC 52 and keeps the search open. Clipboard support depends on
+your terminal and SSH client.
 
 ## Keep your hands on the keyboard
 
@@ -78,7 +82,7 @@ spaces. Press `Esc` for Normal mode, then `Space` to discover shortcuts.
 | --- | --- |
 | `Esc` | Return to Normal mode or close help |
 | `i` or `/` in Normal | Edit the focused field or Query |
-| `Tab` / `Shift-Tab` | Move between Query, Include, Exclude, and Scope |
+| `Tab` / `Shift-Tab` | Move between Query (`File`/`Dir`/`Text`), `Path +`, `Path -`, and `Scope` |
 | `Ctrl-P` / `Ctrl-N` or `↑` / `↓` | Select a result in either input mode |
 | `j` / `k` in Normal | Select the next or previous result |
 | `←` / `→` in Normal | Browse to the parent or one directory toward the selected result |

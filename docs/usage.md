@@ -8,16 +8,18 @@ Launch inside a Git working tree to search its Project root, including linked
 worktrees and submodules. Outside Git, Project uses the launch directory.
 The visible Project/CWD preset remains distinct when both paths are equal.
 
-Type whitespace-separated fuzzy path fragments directly in Query. Uppercase
-characters make the query case-sensitive. Exact basenames rank before basename prefixes,
-then other fuzzy matches. An empty query lists files in relative-path order.
+Type whitespace-separated fuzzy path fragments directly in the query field (`File` in
+Files mode, `Dir` in Directories mode). Uppercase characters make the query
+case-sensitive. Exact basenames rank before basename prefixes, then other fuzzy
+matches. An empty query lists files in relative-path order.
 
-Include and Exclude are regex filters over slash-separated paths relative to the
-active scope. Each filter uses smart case independently of Query. Empty filters
-leave paths unconstrained. Exclude wins and prunes matching directories. Include
-never prevents traversal into a directory that could have matching descendants.
-An invalid pattern marks its field, explains the error, and clears stale results
-until you fix the pattern. Validation also applies to empty queries and directories.
+`Path +` (Include) and `Path -` (Exclude) are regex filters over slash-separated
+paths relative to the active scope. Each filter uses smart case independently of
+Query. Empty filters show an example hint and leave paths unconstrained. Exclude wins
+and prunes matching directories. Include never prevents traversal into a directory
+that could have matching descendants. An invalid pattern marks its field, explains
+the error, and clears stale results until you fix the pattern. Validation also
+applies to empty queries and directories.
 
 In Normal mode (press `Esc`), `f` selects Files and `d` selects Directories.
 `Space f` and `Space d` also work. Both use the same fuzzy path queries, filters,
@@ -32,12 +34,13 @@ Query clears to reveal other eligible files. Right on a direct file does nothing
 `Space b` in Normal restores the prior mode, scope, settings, selection, and
 preview position when available.
 
-`c` or `Space c` in Normal selects Contents mode: queries match literal text on
-individual lines by default. `Space r` toggles Regex. Queries use smart case in
-both settings. Filters keep their independent regex and case rules. An empty content query shows guidance
-without scanning. Dirpick groups matching lines by file with 1-based line numbers.
-Source previews show every matching span and begin near the selected line.
-Mode changes keep Query, Include, Exclude, scope, Regex, Hidden, and Ignored.
+`c` or `Space c` in Normal selects Contents mode: the `Text` query matches literal
+text on individual lines by default. `Space r` toggles Regex. Queries use smart case
+in both settings. `Path +` and `Path -` filters keep their independent regex and
+case rules. An empty content query shows guidance without scanning. Dirpick groups
+matching lines by file with 1-based line numbers. Source previews show every matching
+span and begin near the selected line. Mode changes keep Query (`File`/`Dir`/`Text`),
+`Path +`, `Path -`, scope, Regex, Hidden, and Ignored.
 
 Enter opens the selected file at line one, or a content result at its exact
 line. Dirpick resolves VISUAL, then EDITOR, then nvim, parsing quoted executable
@@ -86,6 +89,7 @@ are independent. Changing fields with Tab keeps the current input mode.
 | Normal | Space h | Reveal / hide dotfiles and dot directories |
 | Normal | Space i | Bypass / respect ignore rules |
 | Normal | Space p | Switch Results / Preview below 100 columns |
+| Normal | Space y | Open the Copy menu (`p` Path, `l` Path:line, `d` Directory) |
 | Normal | Space ? | Show keyboard help and full feedback |
 | Insert | Text, including Space | Edit the focused field |
 | Insert | Ctrl-U | Clear the focused field |
@@ -104,8 +108,8 @@ are independent. Changing fields with Tab keeps the current input mode.
 | Either | Ctrl-G | cd & exit for a directory through the Nushell wrapper |
 | Either | Ctrl-P / Ctrl-N or Up / Down | Select the previous / next result without changing the focused field or input mode |
 | Either | PageUp / PageDown | Scroll the preview independently |
-| Either | Ctrl-Y | Send the exact selected absolute path through OSC 52 and keep searching |
-| Either | Tab / Shift-Tab | Cycle Query, Include, Exclude, and Scope |
+| Either | Ctrl-Y | Open the Copy menu (`p`/`Enter`/`Ctrl-Y` Path, `l` Path:line in Contents, `d` Directory, `Esc` cancel) |
+| Either | Tab / Shift-Tab | Cycle Query (`File`/`Dir`/`Text`), `Path +`, `Path -`, and `Scope` |
 | Either | Ctrl-F / Ctrl-L | Focus Query / Scope and enter Insert |
 | Either | Ctrl-C | Quit |
 
@@ -172,14 +176,18 @@ lines show a clipped prefix with a limit notice. PageDown can inspect later line
 If the byte limit leaves insufficient context around a new content selection,
 the preview begins at its matching line.
 
-Ctrl-Y writes the selected absolute UTF-8 path to the controlling terminal as an
-OSC 52 clipboard payload. The feedback says **payload sent**, because terminal
-and SSH client clipboard acceptance remains unknown. Write/flush failures
-leave the search and selection intact. Native path values retain spaces, quotes,
-Unicode, trailing whitespace, and newlines. Clipboard payloads contain the original
-path, including characters that require visible escapes in the interface.
-Paths outside the UTF-8 transport contract show a limitation instead of a lossy
-substitution. Your terminal must support and permit OSC 52 clipboard writes.
+Ctrl-Y (or `Space y` in Normal) opens the Copy menu and sends the chosen target
+to the controlling terminal as an OSC 52 clipboard payload without changing the search:
+`p`, `Enter`, or `Ctrl-Y` copies the selected absolute path; `l` copies `path:line`
+in Contents mode; `d` copies the directory path (the parent directory in Files/Contents
+modes, or the selected directory in Directories mode); `Esc` cancels. The feedback
+says **payload sent**, because terminal and SSH client clipboard acceptance remains
+unknown. Write/flush failures leave the search and selection intact. Native path
+values retain spaces, quotes, Unicode, trailing whitespace, and newlines. Clipboard
+payloads contain the original path, including characters that require visible escapes
+in the interface. Paths outside the UTF-8 transport contract show a limitation
+instead of a lossy substitution. Your terminal must support and permit OSC 52 clipboard
+writes.
 
 Dependency and syntax-data notices ship in
 [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt) and in the installed command via

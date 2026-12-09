@@ -28,17 +28,19 @@ with tempfile.TemporaryDirectory(prefix="dirpick-pty-") as root:
             if columns >= 100:
                 assert re.search(rb"38;2;203;166;247", output), "Rust syntax keyword was not colored"
             os.write(master, b"no-such-file")
-            wait_for(b"Query no-such-file")
+            wait_for(b"File   no-such-file")
             wait_for(b"No matching files")
             os.write(master, b"\x15needle")
-            wait_for(b"Query needle")
+            wait_for(b"File   needle")
             wait_for("Results · 1".encode())
-            os.write(master, b"\x19")  # Ctrl-Y, isolated PTY clipboard only
+            os.write(master, b"\x19")  # Ctrl-Y opens Copy menu
+            wait_for(b"Ctrl-Y")
+            os.write(master, b"p")
             wait_for(b"payload sent")
             clipboards = re.findall(rb"\x1b\]52;c;([^\x07]*)\x07", output)
             assert clipboards, "No clipboard payload reached the controlling terminal"
             assert base64.b64decode(clipboards[-1]) == os.fsencode(selected_path)
-            wait_for(b"Query needle")
+            wait_for(b"File   needle")
             picker.send(b"\x1b", " NORMAL ")
             os.write(master, b" ?")  # Space ? help
             wait_for(b"Keyboard help")
@@ -49,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="dirpick-pty-") as root:
                 wait_for(b"real source preview")
             os.write(master, b"\x1b[6~")  # PageDown, selection/query stay intact
             wait_for(f"preview line {rows - 13}".encode())
-            wait_for(b"Query needle")
+            wait_for(b"File   needle")
             os.write(master, b"\x1b[5~")  # PageUp
             wait_for(b"real source preview")
             os.write(master, b"\x03")
