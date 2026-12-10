@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Dirpick event loop and workers",
+    "locale": "en",
+    "output": ".archify/how-it-works/how-it-works.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/vimkim/dirpick.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "eb6eb72de126a499bf460faa4cda38dfa6c66d52"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "tty", "type": "external", "label": "Terminal", "sublabel": "/dev/tty, raw mode",
+      "sources": [
+        { "path": "src/terminal.rs", "line": 26, "end_line": 54, "label": "open() and draw()" },
+        { "path": "src/main.rs", "line": 77, "end_line": 89, "label": "key and resize events" }
+      ]
+    },
+    {
+      "id": "workbench", "type": "frontend", "label": "Workbench", "sublabel": "keys to commands, draw",
+      "sources": [
+        { "path": "src/ui.rs", "line": 317, "end_line": 322, "label": "Workbench::key" },
+        { "path": "src/ui.rs", "line": 575, "end_line": 580, "label": "Workbench::draw" }
+      ]
+    },
+    {
+      "id": "session", "type": "backend", "label": "SearchSession", "sublabel": "settings, results, generation",
+      "sources": [
+        { "path": "src/session.rs", "line": 866, "end_line": 894, "label": "refresh() submits a search" },
+        { "path": "src/session.rs", "line": 550, "end_line": 554, "label": "poll() drains worker events" },
+        { "path": "src/session.rs", "line": 593, "end_line": 600, "label": "apply_event() checks generation" }
+      ]
+    },
+    {
+      "id": "git", "type": "external", "label": "git rev-parse", "sublabel": "--show-toplevel", "tag": "optional",
+      "sources": [
+        { "path": "src/session.rs", "line": 264, "end_line": 269, "label": "scope falls back to launch CWD" },
+        { "path": "src/session.rs", "line": 941, "end_line": 963, "label": "project_root()" }
+      ]
+    },
+    {
+      "id": "search", "type": "backend", "label": "Search worker", "sublabel": "walk, filter, rank", "tag": "dirpick-search",
+      "sources": [
+        { "path": "src/search.rs", "line": 159, "end_line": 200, "label": "run(): files and directories" },
+        { "path": "src/search.rs", "line": 298, "end_line": 306, "label": "run_contents(): 2 MiB cap" },
+        { "path": "src/worker.rs", "line": 1, "end_line": 1, "label": "one replaceable pending job" }
+      ]
+    },
+    {
+      "id": "preview", "type": "backend", "label": "Preview worker", "sublabel": "read + syntax highlight", "tag": "dirpick-preview",
+      "sources": [
+        { "path": "src/preview.rs", "line": 33, "end_line": 60, "label": "run() and read()" }
+      ]
+    },
+    {
+      "id": "fs", "type": "database", "label": "Filesystem", "sublabel": "ignore rules, symlinks",
+      "sources": [
+        { "path": "src/traversal.rs", "line": 32, "end_line": 67, "label": "ignore::WalkBuilder policy" }
+      ]
+    },
+    {
+      "id": "editor", "type": "external", "label": "VISUAL / EDITOR", "sublabel": "nvim +line -- path",
+      "sources": [
+        { "path": "src/action.rs", "line": 96, "end_line": 151, "label": "EditorCommand resolve and run" },
+        { "path": "src/terminal.rs", "line": 55, "end_line": 72, "label": "terminal handoff" }
+      ]
+    },
+    {
+      "id": "nu", "type": "external", "label": "Nushell dp", "sublabel": "dirpick --json", "tag": "Ctrl-G",
+      "sources": [
+        { "path": "src/main.rs", "line": 57, "end_line": 66, "label": "cd JSON written to stdout" },
+        { "path": "integrations/dirpick.nu", "line": 3, "end_line": 31, "label": "dp wrapper runs cd" }
+      ]
+    }
+  ],
+  "connections": [
+    { "id": "keys", "from": "tty", "to": "workbench", "label": "key events", "variant": "emphasis" },
+    { "id": "commands", "from": "workbench", "to": "session", "label": "Command", "variant": "emphasis" },
+    { "id": "root", "from": "git", "to": "session", "label": "Project root" },
+    { "id": "search-request", "from": "session", "to": "search", "label": "SearchRequest", "variant": "emphasis" },
+    { "id": "preview-request", "from": "session", "to": "preview", "label": "PreviewRequest" },
+    { "id": "walk", "from": "search", "to": "fs", "label": "walk + read" },
+    { "id": "read", "from": "preview", "to": "fs", "label": "read file" },
+    { "id": "search-events", "from": "search", "to": "session", "label": "result batches", "variant": "dashed" },
+    { "id": "preview-events", "from": "preview", "to": "session", "label": "Preview", "variant": "dashed" },
+    { "id": "state", "from": "session", "to": "workbench", "label": "state" },
+    { "id": "frame", "from": "workbench", "to": "tty", "label": "ratatui frame" },
+    { "id": "open", "from": "session", "to": "editor", "label": "OpenEditor" },
+    { "id": "copy", "from": "session", "to": "tty", "label": "OSC 52 copy" },
+    { "id": "cd", "from": "session", "to": "nu", "label": "cd JSON on stdout" }
+  ]
+}

@@ -1,2 +1,5 @@
 /target/
 /tests/__pycache__/
+.archify/
+assets/readme/source/*.finalize*.json
+assets/readme/source/*.delivery.json
